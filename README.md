@@ -5,7 +5,9 @@
 A county-by-county relocation guide for young finance professionals.
 Capstone project, Financial Data Analytics I.
 
-To deploy it, see [DEPLOY.md](DEPLOY.md).
+**Live site:** https://arbitrage-finance.streamlit.app
+
+Deployment notes are in [DEPLOY.md](DEPLOY.md).
 
 Rent: Data Provided by Zillow Group. Rents are not stored here. The site reads them when
 it starts, so it needs an internet connection. [DATA.md](DATA.md) explains why, including

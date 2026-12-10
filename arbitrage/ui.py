@@ -117,7 +117,8 @@ box-shadow:inset 0 0 0 1px var(--green)}
 color:var(--muted);font-size:.86rem;line-height:1.6}
 .sr,[data-testid="stNumberInput"] label em{position:absolute;width:1px;height:1px;
 overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-[data-testid="stElementContainer"]:has(.sr){position:absolute}
+[data-testid="stElementContainer"]:has(.sr){position:absolute;
+width:1px!important;overflow:hidden}
 .st-key-map_area{position:relative}
 .st-key-map_area [data-testid="stElementContainer"]:has(.mapnote){position:absolute;z-index:1;
 top:38%;left:50%;transform:translate(-50%,-50%);width:min(27rem,88%)}

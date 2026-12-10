@@ -1,6 +1,7 @@
 # Deploying ARBITRAGE
 
-The repository must be public first: on GitHub, choose Settings, General, Danger Zone,
+The site is live at https://arbitrage-finance.streamlit.app. To deploy it again, the
+repository must be public first: on GitHub, choose Settings, General, Danger Zone,
 Change visibility.
 
 The course instructor approved how the site loads rents. Some questions about Zillow's terms
@@ -42,4 +43,4 @@ visitors, and waking it takes a click.
 | "Oh no" | Open Manage app, read the log, and reboot |
 | Zillow objects to the rent data | Delete the app in Streamlit and make the repository private |
 
-Testing so far was on a Mac with Python 3.13 and 3.14, not on Streamlit's Linux servers.
+Tested on a Mac with Python 3.13 and 3.14, and on Streamlit's servers with Python 3.14.
