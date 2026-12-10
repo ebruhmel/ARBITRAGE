@@ -10,7 +10,7 @@ SOURCES = [
      "BLS Quarterly Census of Employment and Wages, private finance and "
      "insurance (NAICS 52)", "2025 annual average", "Dec 9, 2026"],
     ["Rent", "Zillow Observed Rent Index. Data Provided by Zillow Group",
-     "Jan 2015 to Sept 2026", "Nov 3, 2026"],
+     "Jan 2015 to Sept 2026", "Loaded at startup"],
     ["Domestic migration", "Census Bureau population estimates, Vintage 2024",
      "July 2023 to June 2024", "Nov 3, 2026"],
     ["Unemployment", "BLS Local Area Unemployment Statistics, via USDA ERS",
@@ -99,7 +99,8 @@ def _example() -> None:
     ranked = s.rank_counties(full)
     benton = ranked[ranked["fips"] == "05007"].iloc[0]
     st.header("Worked example: Benton County, Arkansas", anchor=False)
-    ui.small("Using the default weights and the 250-job minimum.")
+    ui.small("Using the default weights and the 250-job minimum. "
+             + ui.RENT_CREDIT)
     weights = s.normalize_weights(s.DEFAULT_WEIGHTS)
     rows = [[f.label, value_text(benton, k), f"{benton[f'pct_{k}']:.1f}",
              f"{weights[k]:.0%}", f"{benton[f'pct_{k}'] * weights[k]:.2f}"]
@@ -119,6 +120,14 @@ def _sources() -> None:
     ui.table(["Data", "Source", "Covers", "Downloaded"], SOURCES)
     ui.small("Downloaded in 2026. Dates differ, so a county's numbers are not "
              "all from the same moment.")
+    st.header("How we handle rent data", anchor=False)
+    st.markdown(
+        "Zillow asks anyone showing its data to credit it, and we do on every "
+        "page. Its terms don't clearly say whether others may share the data "
+        "itself. So we don't store rents in this project or put them in "
+        "downloads. When the site starts, it reads one fixed version from the "
+        "course's public data repository, and stops if that file has changed. "
+        "That repository having a copy doesn't settle what Zillow allows.")
     st.header("How the sources connect", anchor=False)
     st.markdown(
         "Every U.S. county has a five-digit **FIPS code**. Benton County, "

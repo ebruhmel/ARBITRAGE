@@ -1,78 +1,87 @@
-# Data not included in this repository
+# Data: what is here, what is not, and why
 
-This repository holds the code but not the datasets. **A fresh copy will not run
-until the three processed files below are restored.**
+A fresh copy of this repository runs without adding any files. It needs an internet
+connection, because rents load when the site starts.
 
-## Processed files the website needs
+## The two sources
 
-| File in `data_processed/` | Rows | Used for |
+| Source | Where it lives | Holds |
 |---|---|---|
-| `county_scoring_inputs_2026-12-09.csv` | 1,366 | The seven scoring measures and monthly rent |
-| `county_base_2026-12-09.csv` | 1,366 | Metro area, population and finance data status |
-| `county_rent_monthly_long_2026-12-09.csv` | 95,471 | Rent charts and rent trends |
+| Government data | `data/county_government_2026-12-09.csv`, in this repository | 3,152 counties: finance pay and jobs (BLS), unemployment (BLS via USDA), migration and population (Census), metro areas (Census), disasters (FEMA) |
+| Zillow rents | Not in this repository. Read at startup from the course's public data repository | 1,366 counties, January 2015 to September 2026 |
 
-**Why they are excluded:** all three contain Zillow rent data or values derived from it,
-and permission to redistribute that data is unresolved. Rent feeds the rent share
-measure, so leaving the rent columns out would break the fit scores.
+Rent credit: **Data Provided by Zillow Group.**
 
-**How the app depends on them:** `arbitrage/data.py` loads all three.
+`arbitrage/data.py` joins them by FIPS code. The site covers the 1,366 counties with
+Zillow rent.
 
-- **Website:** without them, all six sections stop with a "No such file" error.
-- **Tests:** most fail.
+## How rents load
+- **Pinned:** the address names one exact version (a Git commit), so later updates to the
+  course repository don't change our numbers.
+- **Verified:** the file's SHA-256 hash must match the one in `arbitrage/data.py`. If it
+  doesn't, the site refuses the file. The hash also matches the copy we pulled from
+  Zillow's own address on 2026-10-26.
+- **Cached:** it downloads once and stays in memory. It is never saved to disk.
+- **If it fails:** three tries, then a message with a Try again button. Rents are never
+  estimated or replaced.
 
-The app never reads `data_raw/`. Only the build scripts and some data tests do.
+## Licensing: what we know and don't know
+Checked 2026-12-09. This is a student's reading, not legal advice.
 
-## Raw files
+**Confirmed by reading Zillow's own pages**
+- Its [developer page](https://www.zillowgroup.com/developers/api/public-data/real-estate-metrics/)
+  says its downloadable research metrics are free for public use, including by academics,
+  with clear credit and subject to its Terms of Use.
+- Its [January 2021 Terms of Use](https://wp-tid.zillowstatic.com/bedrock/app/uploads/sites/21/2022/09/Zillow-Terms-of-Use-Jan-2021.pdf),
+  section 4.C, allow showing and distributing works derived from its "Aggregate Data", such as
+  graphs, with credit on every page and no logos. Section 5 bans automated queries of its
+  services and general redistribution.
 
-Everything in `data_raw/` is excluded except `manifest.csv`, which lists each file's
-URL, download time, size, SHA-256 hash and row count.
+**Assumed**
+- That the rent file counts as "Aggregate Data". The terms define that as data on Zillow's
+  Local-Info Pages and don't mention this file.
+- That the 2021 wording still applies. We could not read the
+  [current terms](https://www.zillow.com/corporate/terms-of-use/), because Zillow's site
+  blocks automated access. Someone should read them in a browser.
+- That fit scores, rankings and charts count as derived works.
 
-| File in `data_raw/` | Source | Needed for |
+**Unresolved**
+- **The course repository is not evidence of permission.** It holds a copy of Zillow's file
+  and has no license file. Reading a file from there doesn't settle whether Zillow allows
+  that copy, or our use of it.
+- Whether Zillow allows publishing a joined dataset. We avoid this by not publishing one.
+- Whether automated reading of the file is allowed. The ban covers Zillow's services, and we
+  don't contact them, but the data is Zillow's.
+
+**What we do about it**
+- No Zillow dataset is in this repository. `methodology.md`, tests and code comments quote
+  a small number of rents.
+- Downloads leave out rent, rent share and rent history. Table exports and copying are off
+  (`disableDataExport` in `.streamlit/config.toml`).
+- Every page credits Zillow, without logos.
+
+**What that doesn't prevent**
+- Rents shown on screen reach the visitor's browser, so a determined person could copy them.
+- Fit scores depend on rent share. Giving rent share all the weight shows the *order* of
+  counties by rent share, though not the rents.
+
+If Zillow or the instructor objects, take the site down, then remove rents from it.
+
+## Files kept only on the author's computer
+
+| Folder | Holds | Why it is excluded |
 |---|---|---|
-| `zillow_zori_county_2026-11-03.csv` | Zillow Observed Rent Index | Rebuilding all three files. **Redistribution unresolved.** |
-| `qcew_2025_annual_naics52_2026-12-09.csv` | Bureau of Labor Statistics | Finance pay and jobs |
-| `co-est2024-alldata_2026-11-03.csv` | Census Bureau | Population and migration |
-| `Unemployment2023_2026-11-03.xlsx` | USDA, from BLS | Unemployment |
-| `list1_2023_2026-11-03.xlsx` | Census Bureau | Metro areas |
-| `fema_disaster_declarations_2026-11-03.csv` | FEMA | Past disasters |
-| `qcew_2025_annual_area05007_2026-12-09.csv` | Bureau of Labor Statistics | A one-time check of Benton County |
-| `County_zori_uc_sfrcondomfr_sm_month_2026-10-26.csv` | Zillow Observed Rent Index | Not used. Identical to the Zillow file above. **Redistribution unresolved.** |
-| The other five files in the manifest | Freddie Mac, FRED, HMDA | Not used by ARBITRAGE |
+| `data_raw/` | Original downloads, listed in `manifest.csv` | Project rule: raw data stays out. Includes Zillow files |
+| `data_processed/` | Three older processed files with rents | Contain Zillow data. The site no longer reads them |
 
-The other raw files are excluded because this project keeps all raw data out of the
-repository. No redistribution problem is known for the government files.
-
-## Restoring the data
-
-**From a backup:** copy the `data_processed/` folder into the project.
-
-**From the raw files:** put the first six files above in `data_raw/`, with the same names,
-then run these in order:
+## Rebuilding the government file
+Needs these in `data_raw/`: the BLS `qcew_2025_annual_naics52`, Census `co-est2024-alldata`
+and `list1_2023`, USDA `Unemployment2023` and FEMA `fema_disaster_declarations` files, named
+as in `manifest.csv`. Publishers revise files, so check the hashes.
 
 ```bash
-python scripts/build_county_base.py
-```
-```bash
-python scripts/build_rent_long.py
-```
-```bash
-python scripts/build_scoring_inputs.py
+python -m scripts.build_government_data
 ```
 
-On 2026-12-09 this reproduced all three processed files byte for byte. Publishers update
-their files, so a new download may not match. Compare its hash with `manifest.csv`.
-
-Then check the result. With every raw file in the manifest restored, all 116 tests should
-pass:
-
-```bash
-python -m unittest
-```
-
-## Before making this repository public
-
-Resolve Zillow's terms first. They affect more than the files above:
-
-- The Market Screener's CSV download includes Zillow rents.
-- `methodology.md` lists rents for 20 counties, and some tests quote individual rents.
-- Git keeps old versions, so removing something later does not erase it from history.
+The other scripts in `scripts/` built the three older processed files. Some tests use those
+files to confirm nothing changed, and skip when they are absent.

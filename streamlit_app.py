@@ -3,7 +3,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from arbitrage import state, ui
+from arbitrage import data, state, ui
 from views import (head_to_head, how_this_works, intelligence, profile,
                    screener, wealth_lab)
 
@@ -29,5 +29,12 @@ PAGES = {
                       url_path="how-this-works"),
 }
 st.session_state["_pages"] = PAGES
-st.navigation(list(PAGES.values()), position="top").run()
-ui.footer()
+page = st.navigation(list(PAGES.values()), position="top")
+try:
+    state.counties()             # the first visit loads the data
+    page.run()
+except state.EndPage:
+    pass
+except data.RentDataError as error:
+    ui.data_unavailable(str(error))
+ui.footer()                     # credits the sources on every page

@@ -4,7 +4,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
-from arbitrage import charts, scoring as s, state, ui
+from arbitrage import charts, describe, scoring as s, state, ui
 from arbitrage.insights import (NOUNS, SHORT_LABELS, comparison_insights,
                                 value_text)
 from arbitrage.profiles import INVESTOR_TYPES
@@ -133,7 +133,7 @@ def render() -> None:
              [[f.label, value_text(a, k), value_text(b, k),
                _advantage_cell(a, b, k)] for k, f in s.FACTORS.items()])
     ui.small("Average finance pay covers everyone in the industry, including "
-             "executives. It is not a starting salary.")
+             "executives. It is not a starting salary. " + ui.RENT_CREDIT)
 
     st.header("Strengths and weaknesses", anchor=False)
     if pd.isna(a["fit_score"]) and pd.isna(b["fit_score"]):
@@ -141,15 +141,16 @@ def render() -> None:
     else:
         ui.small("Scores from 0 to 100. Further right is better on every "
                  "measure, including rent and unemployment.")
-        ui.chart(charts.dumbbell(a, b), "dumbbell")
+        ui.chart(charts.dumbbell(a, b), "dumbbell",
+                 describe.dumbbell(a, b))
         st.header("How the scores add up", anchor=False)
         ui.small("Score times weight gives the points each measure adds.")
         _points(a, b)
 
     st.header("Monthly rent", anchor=False)
     ui.small("Typical asking rent. Months Zillow did not report are left "
-             "blank.")
-    ui.chart(charts.rent_lines([(c["name"], state.rent_for(c["fips"]))
-                                for c in (a, b)]), "rent")
+             f"blank. {ui.RENT_CREDIT}")
+    rents = [(c["name"], state.rent_for(c["fips"])) for c in (a, b)]
+    ui.chart(charts.rent_lines(rents), "rent", describe.rent_lines(rents))
     if st.button("Run these two in Wealth Lab", type="primary"):
         state.go("wealth")

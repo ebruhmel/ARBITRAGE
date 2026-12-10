@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from arbitrage import charts, scoring as s, state, ui
+from arbitrage import charts, describe, scoring as s, state, ui
 from arbitrage.insights import (county_insights, data_warnings,
                                 relative_extremes, strengths_and_weaknesses,
                                 value_text)
@@ -95,12 +95,13 @@ def render() -> None:
         st.header("How it scores", anchor=False)
         ui.small("Scores from 0 to 100, where higher is always better. The "
                  "line marks 50.")
-        ui.chart(charts.factor_bars(c), "factors")
+        ui.chart(charts.factor_bars(c), "factors", describe.factor_bars(c))
         _strengths_and_weaknesses(c)
 
     st.header("Rent over time", anchor=False)
-    ui.small(_rent_fact(rent))
-    ui.chart(charts.rent_lines([(c["name"], rent)]), "rent")
+    ui.small(f"{_rent_fact(rent)} {ui.RENT_CREDIT}")
+    rents = [(c["name"], rent)]
+    ui.chart(charts.rent_lines(rents), "rent", describe.rent_lines(rents))
 
     st.header("Before you rely on this", anchor=False)
     ui.notes(data_warnings(c, rent) + [

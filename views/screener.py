@@ -4,7 +4,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
-from arbitrage import charts, scoring as s, state, ui
+from arbitrage import charts, describe, scoring as s, state, ui
 
 COLUMNS = {
     "rank": "National rank", "name": "County", "fit_score": "Fit score",
@@ -82,10 +82,14 @@ def _map(scored: pd.DataFrame, shown: pd.DataFrame) -> None:
     others["note"] = [
         "Not ranked: key data is unavailable" if pd.isna(score)
         else "Outside your filters" for score in others["fit_score"]]
-    ui.chart(charts.score_map(shown, others), "map", scrollZoom=False)
+    with st.container(key="map_area"):
+        ui.map_notice()
+        ui.chart(charts.score_map(shown, others), "map",
+                 describe.score_map(shown), scrollZoom=False)
     ui.small("Brighter green means a higher fit score, always on the same 0 "
              "to 100 scale. Gray counties are outside your filters or not "
-             "ranked. The darkest areas are not in Zillow's rent data.")
+             "ranked. The darkest areas are not in Zillow's rent data. "
+             + ui.RENT_CREDIT)
 
 
 def _ranking(shown: pd.DataFrame) -> None:
@@ -129,6 +133,8 @@ def _ranking(shown: pd.DataFrame) -> None:
         state.go("compare")
     st.download_button("Download this list (CSV)", download_csv(shown),
                        file_name="arbitrage_rankings.csv", mime="text/csv")
+    ui.small(f"{ui.RENT_CREDIT} The download leaves rents out, because "
+             "Zillow's terms for sharing them are unclear.")
 
 
 def selection_text(picked: pd.DataFrame) -> str:
@@ -144,9 +150,12 @@ def selection_text(picked: pd.DataFrame) -> str:
 
 
 def download_csv(shown: pd.DataFrame) -> bytes:
-    columns = ["rank", "fips", "county", "state", "fit_score", *s.FACTORS,
-               "monthly_rent", "rent_months_available"]
-    return shown[columns].to_csv(index=False).encode()
+    """The ranking without rent, or rent share, which would reveal it."""
+    columns = ["rank", "fips", "county", "state", "fit_score",
+               *(k for k in s.FACTORS if k != "rent_share")]
+    return shown[columns].assign(
+        rent_credit="Fit score uses rent: Data Provided by Zillow Group"
+    ).to_csv(index=False).encode()
 
 
 def _eligibility(scored: pd.DataFrame) -> None:

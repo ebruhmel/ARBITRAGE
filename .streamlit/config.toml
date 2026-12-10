@@ -1,5 +1,6 @@
 [client]
 toolbarMode = "minimal"
+disableDataExport = true   # no table downloads or copying; see DATA.md
 
 [browser]
 gatherUsageStats = false

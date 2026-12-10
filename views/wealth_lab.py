@@ -5,8 +5,14 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
-from arbitrage import charts, scoring as s, state, ui, wealth
+from arbitrage import charts, describe, scoring as s, state, ui, wealth
 from views.head_to_head import county_row, pick_two
+
+
+NO_BORROWING_COSTS = (
+    "**Negative balances don't incur borrowing costs here.** The model charges "
+    "no interest or fees on a shortfall, so real debt would leave you worse "
+    "off than shown.")
 
 
 def _sync(side: str, county: pd.Series) -> None:
@@ -20,27 +26,30 @@ def _sync(side: str, county: pd.Series) -> None:
 
 def _inputs(side: str, county: pd.Series) -> wealth.Plan:
     """One county's numbers. Salary is 0 until the visitor enters one."""
+    # Both counties have these fields. The emphasized part is read aloud but
+    # hidden from view (see ui.CSS), where the heading already says it.
+    where = f" _{county['name']}_"
     with st.container(border=True):
         ui.html(f'<h3><span class="key {side}"></span>'
                 f"{escape(county['name'])}</h3>")
         left, right = st.columns(2)
         salary = left.number_input(
-            "Salary ($/year)", min_value=1, step=1000, value=None,
+            "Salary ($/year)" + where, min_value=1, step=1000, value=None,
             placeholder="Enter yours",
             help="Use an offer or your own research. We don't fill this in, "
                  "because average industry pay is not a starting salary.",
             **state.bind(f"salary_{side}"))
         rent = right.number_input(
-            "Rent ($/month)", min_value=0, step=50,
+            "Rent ($/month)" + where, min_value=0, step=50,
             help=f"Starts at Zillow's typical asking rent for September 2026, "
                  f"${county['monthly_rent']:,.0f}.",
             **state.bind(f"rent_{side}"))
         tax = left.number_input(
-            "Tax rate (%)", min_value=0.0, max_value=99.0, step=0.5,
+            "Tax rate (%)" + where, min_value=0.0, max_value=99.0, step=0.5,
             help="All taxes as a share of salary. 25% is only a placeholder; "
                  "state and local taxes vary.", **state.bind(f"tax_{side}"))
         other = right.number_input(
-            "Other ($/month)", min_value=0, step=50,
+            "Other ($/month)" + where, min_value=0, step=50,
             help="Food, transport, loans and so on. $1,500 is only a "
                  "placeholder.", **state.bind(f"other_{side}"))
         if salary:
@@ -152,14 +161,20 @@ def _results(a, b, plan_a, plan_b, outlook, example: bool) -> None:
                      f"about {money(round(needed, -2))} in {behind['name']}, "
                      f"instead of {money(lower.salary)}.")
         ui.say(text)
+    notes = []
     for county, annual in ((a, annual_a), (b, annual_b)):
         short = annual[annual["savings"] < 0]
         if len(short):
-            st.warning(f"In {county['name']}, spending exceeds take-home pay "
-                       f"in {len(short)} of 5 years. The model shows that as "
-                       "a shortfall.")
+            notes.append(f"In {county['name']}, spending exceeds take-home "
+                         f"pay in {len(short)} of 5 years.")
+    if min(path_a.min(), path_b.min()) < 0:
+        notes.append(NO_BORROWING_COSTS)
+    if notes:
+        st.warning(" ".join(notes))
     ui.chart(charts.wealth_paths((a["name"], path_a), (b["name"], path_b),
-                                 example), "balances")
+                                 example), "balances",
+             describe.wealth_paths((a["name"], path_a), (b["name"], path_b),
+                                   example))
 
     st.header("Where five years of salary goes", anchor=False)
     shares = []
@@ -170,7 +185,9 @@ def _results(a, b, plan_a, plan_b, outlook, example: bool) -> None:
                       f"nothing saved overall in {county['name']}")
     ui.small(f"That is {shares[0]}, and {shares[1]}.")
     ui.chart(charts.salary_split((a["name"], annual_a), (b["name"], annual_b),
-                                 example), "split")
+                                 example), "split",
+             describe.salary_split((a["name"], annual_a),
+                                   (b["name"], annual_b), example))
     with st.expander("Year-by-year numbers"):
         for county, annual in ((a, annual_a), (b, annual_b)):
             st.subheader(county["name"], anchor=False)
@@ -216,6 +233,7 @@ def render() -> None:
     with left:
         plan_a, plan_b = _inputs("a", a), _inputs("b", b)
         outlook = _outlook()
+        ui.small(f"Starting {ui.RENT_CREDIT[0].lower()}{ui.RENT_CREDIT[1:]}")
     with right:
         _outcome(a, b, plan_a, plan_b, outlook)
     with st.expander("How this simulation works"):
@@ -227,8 +245,7 @@ def render() -> None:
             "- **Yearly changes:** Salary, rent and expenses rise at the start "
             "of years 2 to 5.\n"
             "- **Shortfalls:** If you spend more than you earn, the balance "
-            "falls and can go below zero. We don't add interest to that "
-            "shortfall.\n"
+            f"falls and can go below zero. {NO_BORROWING_COSTS}\n"
             "- **Not included:** Moving costs, bonuses, employer retirement "
             "matches, taxes on investment gains, existing savings or debt, "
             "and inflation. Balances are in future dollars.\n"

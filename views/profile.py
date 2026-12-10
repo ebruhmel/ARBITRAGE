@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from arbitrage import charts, data, scoring as s, state, ui
+from arbitrage import charts, data, describe, scoring as s, state, ui
 from arbitrage.insights import SHORT_LABELS
 from arbitrage.profiles import INVESTOR_TYPES, matching_type
 
@@ -37,11 +37,13 @@ def _hero(ranked: pd.DataFrame | None) -> None:
             share = shown["rent_share"].median()
             ui.html('<h3 style="margin:0">Finance pay against rent, by county'
                     "</h3>")
-            ui.chart(charts.pay_against_rent(shown, top, share), "hero")
+            ui.chart(charts.pay_against_rent(shown, top, share), "hero",
+                     describe.pay_against_rent(shown, top, share))
             guide = ("Brighter dots are better fits, and the ringed ones are "
                      "your top five. " if len(top) else "")
             ui.small(f"{guide}The dashed line is the median rent share, "
-                     f"{share:.1%}. Average pay is not a starting salary.")
+                     f"{share:.1%}. Average pay is not a starting salary. "
+                     f"{ui.RENT_CREDIT}")
     ui.stats([
         (f"{len(everyone):,}", "counties covered"),
         (data.POPULATION_COVERED, "of the U.S. population"),
@@ -123,6 +125,7 @@ def _top_five(ranked: pd.DataFrame) -> None:
              [[c.rank, c.name, f"{c.fit_score:.1f}", f"${c.monthly_rent:,.0f}"]
               for c in ranked.head(5).itertuples(index=False)],
              numeric={0, 2, 3})
+    ui.small(ui.RENT_CREDIT)
     if st.button("See the full ranking", type="primary"):
         state.go("screener")
 

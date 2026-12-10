@@ -7,6 +7,8 @@ import streamlit as st
 
 from arbitrage.charts import CONFIG
 
+RENT_CREDIT = "Rent: Data Provided by Zillow Group."
+
 ICONS = {
     "towers": '<path d="M4 21V9l6-3M10 21V3l10 5v13M2 21h20M14 11h2M14 15h2"/>',
     "coins": '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 '
@@ -113,6 +115,17 @@ box-shadow:inset 0 0 0 1px var(--green)}
 [class*="st-key-type_"]{margin-top:auto}
 .foot{border-top:1px solid var(--line);margin-top:3rem;padding-top:1.1rem;
 color:var(--muted);font-size:.86rem;line-height:1.6}
+.sr,[data-testid="stNumberInput"] label em{position:absolute;width:1px;height:1px;
+overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+[data-testid="stElementContainer"]:has(.sr){position:absolute}
+.st-key-map_area{position:relative}
+.st-key-map_area [data-testid="stElementContainer"]:has(.mapnote){position:absolute;z-index:1;
+top:38%;left:50%;transform:translate(-50%,-50%);width:min(27rem,88%)}
+.st-key-map_area:has(.choroplethlayer path) [data-testid="stElementContainer"]:has(.mapnote){
+display:none}
+.mapnote{visibility:hidden;animation:mapnote 0s 8s forwards;background:var(--raised);
+border:1px solid var(--line);border-radius:6px;padding:1rem 1.2rem;line-height:1.55}
+@keyframes mapnote{to{visibility:visible}}
 @media(min-width:900px){.arch-sum{min-height:3rem}.arch-sum+.small{min-height:4.4rem}}
 @media(max-width:640px){[data-testid="stMainBlockContainer"]{padding:4.8rem 1rem 2rem}
 h1{font-size:1.9rem!important}.hero{font-size:2.35rem!important}
@@ -216,7 +229,9 @@ def notes(items: list[str]) -> None:
         f"<li>{escape(i)}</li>" for i in items) + "</ul></div>")
 
 
-def chart(fig, key: str, **config) -> None:
+def chart(fig, key: str, description: str, **config) -> None:
+    """A chart, with a hidden description for screen readers."""
+    html(f'<p class="sr">{escape(description)}</p>')
     st.plotly_chart(fig, width="stretch", theme=None, key=key,
                     config={**CONFIG, **config})
 
@@ -225,8 +240,25 @@ def score_text(value) -> str:
     return "Not scored" if pd.isna(value) else f"{value:.1f}"
 
 
+def map_notice() -> None:
+    """Shown over the map after 8 seconds, unless its counties have drawn.
+
+    The outlines load in the visitor's browser, so only the CSS can tell.
+    """
+    html('<div class="mapnote" role="status"><b>The map hasn\'t loaded.</b> Its '
+         "county outlines come from an outside source that isn't responding. "
+         "The rankings above are complete and unaffected.</div>")
+
+
+def data_unavailable(problem: str) -> None:
+    st.title("Rent data is unavailable", anchor=False)
+    st.error(f"{problem} ARBITRAGE needs rent to score counties, and we never "
+             "estimate it. Please try again in a few minutes.")
+    st.button("Try again", type="primary")
+
+
 def footer() -> None:
-    html('<div class="foot">Rent: Data Provided by Zillow Group. Pay and jobs: '
+    html(f'<div class="foot">{RENT_CREDIT} Pay and jobs: '
          "U.S. Bureau of Labor Statistics. Migration: U.S. Census Bureau. "
          "Unemployment: BLS via USDA. Disasters: FEMA.<br>For education only. "
          "Average pay is not a starting salary, and nothing here is financial "

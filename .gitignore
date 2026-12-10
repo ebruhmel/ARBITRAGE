@@ -2,8 +2,8 @@
 data_raw/*
 !data_raw/manifest.csv
 
-# Every processed file contains Zillow rent data, and permission to
-# redistribute it is unresolved. See DATA.md before changing this.
+# Every file here contains Zillow rent data, and permission to redistribute
+# it is unresolved. The website doesn't need them. See DATA.md.
 data_processed/
 
 # Coursework and local settings
@@ -26,6 +26,7 @@ env/
 # Data files and archives, wherever they are saved
 *.csv
 !data_raw/manifest.csv
+!data/county_government_2026-12-09.csv
 *.xlsx
 *.xls
 *.parquet

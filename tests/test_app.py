@@ -18,7 +18,8 @@ ZERO = {f"weight_{k}": 0 for k in s.FACTORS}
 def page(name: str, **preferences) -> AppTest:
     app = AppTest.from_string(
         f"from arbitrage import state\nfrom views import {name}\n"
-        f"state.init()\n{name}.render()", default_timeout=60)
+        f"state.init()\ntry:\n    {name}.render()\n"
+        "except state.EndPage:\n    pass", default_timeout=60)
     for key, value in preferences.items():
         app.session_state[key] = value
     return app.run()
@@ -407,7 +408,19 @@ class WealthLab(unittest.TestCase):
         app = page("wealth_lab")
         app.number_input(key="_w_salary_a").set_value(40000)
         app.number_input(key="_w_salary_b").set_value(40000).run()
-        self.assertIn("spending exceeds take-home pay", text(app))
+        warning = "\n".join(w.value for w in app.warning)
+        self.assertIn("spending exceeds take-home pay", warning)
+        self.assertIn("Negative balances don't incur borrowing costs", warning)
+
+    def test_no_shortfall_warning_when_savings_cover_costs(self):
+        app = page("wealth_lab")
+        app.number_input(key="_w_salary_a").set_value(150000)
+        app.number_input(key="_w_salary_b").set_value(150000).run()
+        self.assertEqual(len(app.warning), 0)
+
+    def test_borrowing_costs_are_always_explained(self):
+        self.assertIn("Negative balances don't incur borrowing costs",
+                      text(page("wealth_lab")))
 
     def test_unranked_counties_work(self):
         app = page("wealth_lab", county_a="11001", county_b="09001")

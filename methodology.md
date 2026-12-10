@@ -79,6 +79,8 @@ and cannot be assigned to a county. A new incident type stops the data build.
 
 ## Worked example: Benton County, Arkansas (05007)
 
+Rent: Data Provided by Zillow Group.
+
 | Factor | Raw value | Percentile | Weight | Points |
 |---|---|---|---|---|
 | Average finance industry pay | $96,387 | 71.3 | 25% | 17.83 |
@@ -93,6 +95,8 @@ and cannot be assigned to a county. A new incident type stops the data build.
 Rank: 255 of 1,088.
 
 ## Preliminary top 20 (default weights, 250-job minimum)
+
+Rent: Data Provided by Zillow Group.
 
 | Rank | FIPS | County | Score | Avg. finance pay | Monthly rent | Rent share | Domestic migration per 1,000 |
 |---|---|---|---|---|---|---|---|

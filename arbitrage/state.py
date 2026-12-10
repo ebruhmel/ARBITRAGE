@@ -20,6 +20,10 @@ DEFAULTS = {
 }
 
 
+class EndPage(Exception):
+    """Nothing more to show. Unlike st.stop, it leaves room for the footer."""
+
+
 def init() -> None:
     for name, value in DEFAULTS.items():
         st.session_state.setdefault(name, value)
@@ -58,7 +62,7 @@ def _scored(weight_items: tuple) -> pd.DataFrame:
     return s.score_counties(data.load_profiles(), dict(weight_items))
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Loading county data…")
 def counties() -> pd.DataFrame:
     return data.load_profiles()
 
@@ -87,7 +91,7 @@ def scored_with(new: dict) -> pd.DataFrame:
 
 
 def scored() -> pd.DataFrame:
-    """Every county scored with the visitor's weights, or a clear stop."""
+    """Every county scored with the visitor's weights, or a clear end."""
     try:
         return _scored(tuple(weights().items()))
     except s.NoWeightsError:
@@ -95,7 +99,7 @@ def scored() -> pd.DataFrame:
                    "Raise at least one in Investor Profile.")
         st.button("Restore default weights", on_click=set_weights,
                   args=(s.DEFAULT_WEIGHTS,))
-        st.stop()
+        raise EndPage from None
 
 
 def go(page: str) -> None:

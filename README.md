@@ -5,13 +5,14 @@
 A county-by-county relocation guide for young finance professionals.
 Capstone project, Financial Data Analytics I.
 
-Status: the website runs locally. It has not been published.
+Status: ready to deploy, but not published. See [DEPLOY.md](DEPLOY.md).
 
-**The datasets are not in this repository, and the website needs them to run.** See
-[DATA.md](DATA.md) to restore them.
+Rent: Data Provided by Zillow Group. Rents are not stored here. The site reads them when
+it starts, so it needs an internet connection. [DATA.md](DATA.md) explains why, including
+what is unresolved about Zillow's terms.
 
 ## Run the website
-Built and tested with Python 3.14. Restore the data first ([DATA.md](DATA.md)).
+Built and tested with Python 3.14.
 
 ```bash
 pip install -r requirements.txt
@@ -22,7 +23,7 @@ streamlit run streamlit_app.py
 
 ## Sections
 - **Investor Profile:** set priorities or start from an investor type, with a live pay-and-rent chart
-- **Market Screener:** rankings, map, filters and download
+- **Market Screener:** rankings, map, filters and download (without rents)
 - **Head-to-Head:** compare two counties, with calculated findings
 - **Wealth Lab:** hypothetical five-year savings simulation, with an optional labeled example
 - **County Intelligence:** research any covered county
@@ -38,11 +39,14 @@ streamlit run streamlit_app.py
 | `arbitrage/insights.py` | Calculated findings, strengths and weaknesses |
 | `arbitrage/wealth.py` | Wealth Lab calculations |
 | `arbitrage/scoring.py` | Percentiles, weights, scores, rankings |
-| `arbitrage/data.py` | Loads counties and rent history |
-| `DATA.md` | Which datasets are excluded, why, and how to restore them |
-| `data_processed/` | Files the website reads. Not included |
+| `arbitrage/data.py` | Loads government data and rents |
+| `arbitrage/describe.py` | Chart descriptions for screen readers |
+| `DATA.md` | Where data comes from, and licensing |
+| `DEPLOY.md` | Streamlit settings and checks |
+| `data/` | Government data the website reads |
+| `data_processed/` | Older processed files with rents. Not included |
 | `data_raw/` | Original downloads. Not included, except `manifest.csv` |
-| `scripts/` | Rebuild the processed files |
+| `scripts/` | Rebuild the data files |
 | `tests/` | Automated tests |
 | `methodology.md` | Formulas, rules, example and rankings |
 | `data_notes.md` | Sources, dates and limitations |

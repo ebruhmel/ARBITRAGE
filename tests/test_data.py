@@ -8,7 +8,8 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from arbitrage import data, scoring as s
-from scripts.build_scoring_inputs import build, natural_disaster_counts
+from scripts import build_government_data
+from scripts.build_scoring_inputs import natural_disaster_counts
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data_raw"
@@ -17,6 +18,11 @@ RAW = ROOT / "data_raw"
 needs_raw = unittest.skipUnless(
     (RAW / "qcew_2025_annual_naics52_2026-12-09.csv").exists(),
     "raw data is not in this copy")
+# The files the site used before it loaded rents at startup. Local only.
+ORIGINAL = ROOT / "data_processed"
+needs_original = unittest.skipUnless(
+    (ORIGINAL / "county_scoring_inputs_2026-12-09.csv").exists(),
+    "the original processed files are not in this copy")
 
 
 class SourceData(unittest.TestCase):
@@ -40,8 +46,27 @@ class SourceData(unittest.TestCase):
 
     @needs_raw
     def test_saved_file_matches_a_fresh_build(self):
-        fresh = build()
-        pd.testing.assert_frame_equal(self.table, fresh, check_dtype=False)
+        saved = pd.read_csv(data.GOVERNMENT_FILE, dtype={"fips": str})
+        pd.testing.assert_frame_equal(saved, build_government_data.build())
+
+    @needs_original
+    def test_counties_match_the_original_files(self):
+        saved = pd.read_csv(ORIGINAL / "county_scoring_inputs_2026-12-09.csv",
+                            dtype={"fips": str})
+        saved["not_ranked_reason"] = saved["not_ranked_reason"].fillna("")
+        # Saving rent share as text rounded its 17th digit.
+        pd.testing.assert_frame_equal(self.table, saved, rtol=0, atol=1e-15)
+        now, then = s.score_counties(self.table), s.score_counties(saved)
+        pd.testing.assert_series_equal(now["fit_score"], then["fit_score"],
+                                       check_exact=True)
+
+    @needs_original
+    def test_rents_match_the_original_files(self):
+        saved = pd.read_csv(
+            ORIGINAL / "county_rent_monthly_long_2026-12-09.csv",
+            dtype={"fips": str}, parse_dates=["month_end"])
+        pd.testing.assert_frame_equal(data.load_rent_history(), saved,
+                                      check_exact=True)
 
     @needs_raw
     def test_finance_data_matches_the_bls_file(self):
@@ -96,8 +121,9 @@ class Disasters(unittest.TestCase):
             natural_disaster_counts(self.fema([
                 ("1", "DR", "Chemical", "05", "007")]))
 
+    @needs_original
     def test_each_county_drops_exactly_one_covid_declaration(self):
-        base = pd.read_csv(data.PROCESSED / "county_base_2026-12-09.csv",
+        base = pd.read_csv(ORIGINAL / "county_base_2026-12-09.csv",
                            dtype={"fips": str})
         j = base.merge(data.load_counties(), on="fips")
         self.assertTrue((j["fema_dr_declarations_2015_2026"]

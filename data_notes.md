@@ -10,6 +10,7 @@ They are not stored in this project.
 |---|---|---|---|---|
 | data_raw/qcew_2025_annual_naics52_2026-12-09.csv | https://data.bls.gov/cew/data/api/2025/a/industry/52.csv | 2026-12-09 21:26 CST | 4,204 | BLS QCEW, 2025 annual averages, NAICS 52 Finance and Insurance, all areas. File last modified by BLS on 2026-08-21. |
 | data_raw/qcew_2025_annual_area05007_2026-12-09.csv | https://data.bls.gov/cew/data/api/2025/a/area/05007.csv | 2026-12-09 21:26 CST | 1,626 | Same BLS survey, sliced by area instead of industry. Used only to cross-check Benton County, AR. |
+| data/county_government_2026-12-09.csv | built by scripts/build_government_data.py | 2026-12-09 | 3,152 | Government data for every county. The website reads this file and loads rents separately; see DATA.md. |
 | data_processed/county_base_2026-12-09.csv | built by scripts/build_county_base.py | 2026-12-09 | 1,366 | One row per Zillow county. Derived, not raw. |
 | data_processed/county_rent_monthly_long_2026-12-09.csv | built by scripts/build_rent_long.py | 2026-12-09 | 95,471 | One row per county per month. Missing months are left out. |
 | data_processed/county_scoring_inputs_2026-12-09.csv | built by scripts/build_scoring_inputs.py | 2026-12-09 | 1,366 | The seven scoring factors. Adds domestic net migration (Census RDOMESTICMIG2024) and natural disasters without COVID-19. |
@@ -116,9 +117,11 @@ uses the code 05007 but has no county name.
 
 ## Rent file provenance
 The processed tables use data_raw/zillow_zori_county_2026-11-03.csv, pulled from the
-GitHub URL in manifest.csv. Who maintains that repository has not been verified. The
-file has the same SHA-256 hash as the one pulled directly from Zillow on 2026-10-26, so
-the publisher to cite is Zillow.
+GitHub URL in manifest.csv, and the website reads the same file from there. The
+repository's README describes it as public data files for a University of Arkansas
+course, and it has no license file. Its copy is not evidence that Zillow permits
+redistribution; see DATA.md. The file has the same SHA-256 hash as the one pulled
+directly from Zillow on 2026-10-26, so the publisher to cite is Zillow.
 
 ## Attribution
 Bureau of Labor Statistics, Quarterly Census of Employment and Wages (public
