@@ -1,0 +1,23 @@
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#1DB584"
+backgroundColor = "#0A1222"
+secondaryBackgroundColor = "#111B2E"
+textColor = "#E8EDF4"
+blueBackgroundColor = "#111B2E"
+blueTextColor = "#E8EDF4"
+linkColor = "#4CCBA1"
+borderColor = "#23324C"
+dataframeBorderColor = "#23324C"
+dataframeHeaderBackgroundColor = "#16233A"
+showWidgetBorder = true
+baseRadius = "4px"
+baseFontSize = 15
+font = "IBM Plex Sans:https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+headingFontWeights = [600, 600, 600, 600, 600, 600]

@@ -1,0 +1,2 @@
+# Keep raw downloads byte-for-byte so manifest hashes stay valid
+data_raw/* -text
