@@ -1,4 +1,7 @@
-# Sources: home affordability on a finance salary
+# Sources considered at the start
+
+This is early research, and the website does not use every source here. See
+[DATA.md](DATA.md) for the ones it does.
 
 Research question: where in the United States is a home still affordable on a
 finance salary, and what does it cost to live there?
@@ -43,11 +46,10 @@ it.
 - **Link:** https://www.zillow.com/research/data/ (example file:
   https://files.zillowstatic.com/research/public_csvs/zhvi/County_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv)
 - **License / terms:** Zillow Terms of Use
-  (https://www.zillow.com/corporate/terms-of-use/). According to search
-  results, aggregate data may be used for non-personal purposes such as market
+  (https://www.zillow.com/corporate/terms-of-use/). Aggregate data may be used for non-personal purposes such as market
   analysis, and every page that shows it must cite Zillow ("Data Provided by
-  Zillow Group") without using Zillow logos. Zillow blocked direct reads of
-  its terms page, so check this wording yourself.
+  Zillow Group") without using Zillow logos. [DATA.md](DATA.md) explains
+  what is still unclear.
 
 ### 4. Zillow Observed Rent Index (ZORI)
 - **Publisher:** Zillow Research

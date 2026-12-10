@@ -86,7 +86,7 @@ the Zillow total because its eight old counties cover the whole state.
 | Zillow counties, of the US | 312,414,784 | 340,110,988 | 91.9% |
 
 ## Benton County, Arkansas (FIPS 05007) verification
-See the report in chat. Pay, employment and establishments agree across the two
+Pay, employment and establishments agree across the two
 BLS slices; Zillow, Census, USDA and CBSA all identify 05007 as Benton County. HMDA
 uses the code 05007 but has no county name.
 

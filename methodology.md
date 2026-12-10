@@ -4,7 +4,7 @@
 
 Approved 2026-12-09. Code: `arbitrage/scoring.py`. Data limits: `data_notes.md`.
 
-## In plain language (text for the website)
+## In plain language
 
 > We evaluate each county against a reference population of 1,320 counties,
 > including itself, on seven measures. Each measure becomes a score from 0 to 100:
@@ -94,7 +94,7 @@ Rent: Data Provided by Zillow Group.
 
 Rank: 255 of 1,088.
 
-## Preliminary top 20 (default weights, 250-job minimum)
+## Top 20 (default weights, 250-job minimum)
 
 Rent: Data Provided by Zillow Group.
 
