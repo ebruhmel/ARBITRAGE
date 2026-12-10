@@ -5,7 +5,7 @@
 A county-by-county relocation guide for young finance professionals.
 Capstone project, Financial Data Analytics I.
 
-Status: ready to deploy, but not published. See [DEPLOY.md](DEPLOY.md).
+To deploy it, see [DEPLOY.md](DEPLOY.md).
 
 Rent: Data Provided by Zillow Group. Rents are not stored here. The site reads them when
 it starts, so it needs an internet connection. [DATA.md](DATA.md) explains why, including
