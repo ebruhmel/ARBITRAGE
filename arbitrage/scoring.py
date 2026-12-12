@@ -1,16 +1,18 @@
 """ARBITRAGE scoring engine. No website code lives here.
 
-A county's percentile on each factor is measured against a FIXED reference
-population: every county with complete data on all seven factors. Filters only
-decide which counties are listed, so they never change a county's score.
+Each factor's percentile is measured against a FIXED reference population:
+every covered county that reports that factor. Weights and filters never
+change a percentile; filters only decide which counties are listed.
 
 Percentile = (B + T / 2) / (N - 1) * 100
-  N = counties in the reference population (including the county itself)
-  B = counties with a strictly worse value
+  N = covered counties that report the factor (including the county itself)
+  B = those with a strictly worse value
   T = OTHER counties with the same value
 The best untied county gets 100 and the worst gets 0.
 
-Fit score = sum(weight * percentile) / sum(weights)
+Fit score = sum(weight * percentile) / sum(weights), over the factors with a
+weight above zero. A county needs data for every one of those factors, and
+only those. Missing values are never estimated.
 """
 from dataclasses import dataclass
 import math
@@ -36,11 +38,11 @@ FACTORS = {
         "Average annual pay across all private finance and insurance jobs, "
         "including senior staff and bonuses. Not a starting salary.",
         "BLS QCEW, 2025 annual"),
-    "rent_share": Factor(
-        "Rent as a share of average finance pay", 25, False,
-        "A year of typical asking rent divided by average finance pay. Not "
-        "based on a starting salary.",
-        "Zillow ZORI, September 2026; BLS QCEW, 2025 annual"),
+    "monthly_rent": Factor(
+        "Monthly asking rent", 25, False,
+        "Zillow's typical asking rent for the county, in dollars a month. "
+        "Scored on its own, not against pay.",
+        "Zillow ZORI, September 2026"),
     "finance_jobs": Factor(
         "Finance employment", 20, True,
         "Average private finance and insurance jobs, counted where people "
@@ -69,30 +71,46 @@ FACTORS = {
 }
 DEFAULT_WEIGHTS = {key: f.weight for key, f in FACTORS.items()}
 
+# Shown beside the factors for context. Never part of the fit score.
+RENT_SHARE = Factor(
+    "Rent as a share of average finance pay", 0, False,
+    "A year of typical asking rent divided by average finance pay. Shown "
+    "for context only; it is not part of the fit score.",
+    "Zillow ZORI, September 2026; BLS QCEW, 2025 annual")
+MEASURES = {**FACTORS, "rent_share": RENT_SHARE}   # everything a page compares
+
 
 class NoWeightsError(ValueError):
     """Every weight is zero, so there is nothing to score."""
 
 
-def has_complete_data(counties: pd.DataFrame) -> pd.Series:
-    return counties[list(FACTORS)].notna().all(axis=1)
+def weighted_factors(weights: dict) -> list[str]:
+    """The factors a score depends on: those weighted above zero."""
+    normal = normalize_weights(weights)
+    return [key for key in FACTORS if normal[key] > 0]
+
+
+def reference_sizes(counties: pd.DataFrame) -> dict[str, int]:
+    """N for each factor: the covered counties that report it."""
+    return {key: int(counties[key].notna().sum()) for key in FACTORS}
 
 
 def percentiles(counties: pd.DataFrame) -> pd.DataFrame:
-    """0-100 percentiles, indexed like `counties`. Incomplete rows are blank.
+    """0-100 percentiles, indexed like `counties`. Missing values stay blank.
 
     Always pass the FULL county table, never a filtered one.
     """
-    reference = counties[has_complete_data(counties)]
-    n = len(reference)
-    if n < 2:
-        raise ValueError("The reference population needs at least 2 counties.")
     result = pd.DataFrame(index=counties.index, columns=list(FACTORS),
                           dtype=float)
     for key, factor in FACTORS.items():
+        reference = counties[key].dropna()
+        n = len(reference)
+        if n < 2:
+            raise ValueError(f"The reference population for {key} needs at "
+                             "least 2 counties.")
         # Average rank - 1 equals B + T / 2 in the formula above.
-        rank = reference[key].rank(method="average",
-                                   ascending=factor.higher_is_better)
+        rank = reference.rank(method="average",
+                              ascending=factor.higher_is_better)
         result.loc[reference.index, key] = (rank - 1) / (n - 1) * 100
     return result
 
@@ -116,13 +134,18 @@ def normalize_weights(weights: dict) -> dict:
 
 
 def contributions(pcts: pd.DataFrame, weights: dict) -> pd.DataFrame:
-    """Points each factor adds to the fit score. Each row sums to the score."""
+    """Points each factor adds to the fit score. Each row sums to the score.
+
+    A factor weighted zero adds 0 points, even where its value is missing.
+    A missing value for a weighted factor stays blank.
+    """
     w = normalize_weights(weights)
-    return pd.DataFrame({key: pcts[key] * w[key] for key in FACTORS})
+    return pd.DataFrame({key: pcts[key] * w[key] if w[key] > 0 else 0.0
+                         for key in FACTORS}, index=pcts.index)
 
 
 def fit_scores(pcts: pd.DataFrame, weights: dict) -> pd.Series:
-    """0-100 fit scores. All seven factors are required, even at weight 0."""
+    """0-100 fit scores. Blank where a weighted factor is missing."""
     total = contributions(pcts, weights).sum(axis=1, skipna=False)
     return total.round(SCORE_DECIMALS)
 
@@ -136,25 +159,50 @@ def score_counties(counties: pd.DataFrame, weights: dict = None) -> pd.DataFrame
     return result
 
 
+def meets_job_minimum(scored: pd.DataFrame, min_jobs: float) -> pd.Series:
+    """True where a county has at least `min_jobs` finance jobs.
+
+    A minimum of 0 lets every county through. Above 0, a county whose job
+    count is withheld or unmatched fails, because the minimum can't be checked.
+    """
+    if min_jobs < 0:
+        raise ValueError("Minimum finance jobs cannot be negative.")
+    if min_jobs == 0:
+        return pd.Series(True, index=scored.index)
+    return scored["finance_jobs"].ge(min_jobs)
+
+
 def rank_counties(scored: pd.DataFrame,
                   min_jobs: float = DEFAULT_MIN_JOBS) -> pd.DataFrame:
     """Eligible counties, best first. Equal scores share a rank."""
-    if min_jobs < 0:
-        raise ValueError("Minimum finance jobs cannot be negative.")
     ranked = scored[scored["fit_score"].notna()
-                    & (scored["finance_jobs"] >= min_jobs)].copy()
+                    & meets_job_minimum(scored, min_jobs)].copy()
     ranked.insert(0, "rank", ranked["fit_score"]
                   .rank(method="min", ascending=False).astype(int))
     return ranked.sort_values(["rank", "fips"]).reset_index(drop=True)
 
 
-def ranking_status(county: pd.Series, min_jobs: float = DEFAULT_MIN_JOBS) -> str:
+def _join(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else \
+        ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def ranking_status(county: pd.Series, min_jobs: float = DEFAULT_MIN_JOBS,
+                   weights: dict = None) -> str:
     """Plain-language status for a county's research page."""
+    weights = DEFAULT_WEIGHTS if weights is None else weights
     if pd.isna(county["fit_score"]):
-        reason = county.get("not_ranked_reason")
+        missing = [k for k in weighted_factors(weights) if pd.isna(county[k])]
+        names = [FACTORS[k].label.lower() for k in missing]
+        reason = county.get("missing_data_reason")
         if not isinstance(reason, str) or not reason:
-            reason = "Some of the seven measures are unavailable."
-        return f"Not ranked. {reason}"
+            reason = f"Data for {_join(names)} is unavailable."
+        return (f"Not ranked. {reason} To score it, set the weight on "
+                f"{_join(names)} to 0.")
+    if min_jobs > 0 and pd.isna(county["finance_jobs"]):
+        return (f"Scored, but hidden from rankings: its finance job count is "
+                f"unavailable, so the {min_jobs:,.0f}-job minimum can't be "
+                "checked. Set the minimum to 0 to include it.")
     if county["finance_jobs"] < min_jobs:
         return (f"Scored, but hidden from rankings: fewer than "
                 f"{min_jobs:,.0f} finance jobs.")
@@ -162,7 +210,7 @@ def ranking_status(county: pd.Series, min_jobs: float = DEFAULT_MIN_JOBS) -> str
 
 
 def rent_share_of_salary(monthly_rent: float, salary: float) -> float:
-    """Annual rent / the visitor's OWN salary, for the future Wealth Lab.
+    """Annual rent / the visitor's OWN salary, for the Wealth Lab.
 
     Never used in the fit score.
     """

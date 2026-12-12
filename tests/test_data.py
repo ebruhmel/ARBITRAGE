@@ -53,7 +53,9 @@ class SourceData(unittest.TestCase):
     def test_counties_match_the_original_files(self):
         saved = pd.read_csv(ORIGINAL / "county_scoring_inputs_2026-12-09.csv",
                             dtype={"fips": str})
-        saved["not_ranked_reason"] = saved["not_ranked_reason"].fillna("")
+        saved = saved.rename(columns={"not_ranked_reason":
+                                      "missing_data_reason"})
+        saved["missing_data_reason"] = saved["missing_data_reason"].fillna("")
         # Saving rent share as text rounded its 17th digit.
         pd.testing.assert_frame_equal(self.table, saved, rtol=0, atol=1e-15)
         now, then = s.score_counties(self.table), s.score_counties(saved)
@@ -140,8 +142,8 @@ class BentonCounty(unittest.TestCase):
         self.assertEqual(b["disasters"], 3)
         self.assertAlmostEqual(b["monthly_rent"], 1607.48, 2)
         self.assertAlmostEqual(b["domestic_migration"], 18.05, 2)
-        self.assertAlmostEqual(b["fit_score"], 67.90, 2)
-        self.assertEqual(b["rank"], 255)
+        self.assertAlmostEqual(b["fit_score"], 64.45, 2)
+        self.assertEqual(b["rank"], 197)
 
 
 class RentHistory(unittest.TestCase):

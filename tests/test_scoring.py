@@ -15,7 +15,7 @@ def toy(**overrides):
         values = [1.0, 2.0, 3.0]
         table[key] = values if factor.higher_is_better else values[::-1]
     table["finance_jobs"] = [249.0, 250.0, 251.0]
-    table["not_ranked_reason"] = ["", "", ""]
+    table["missing_data_reason"] = ["", "", ""]
     table.update(overrides)
     return pd.DataFrame(table)
 
@@ -32,7 +32,15 @@ class Percentiles(unittest.TestCase):
 
     def test_directions_are_the_approved_ones(self):
         low = {k for k, f in s.FACTORS.items() if not f.higher_is_better}
-        self.assertEqual(low, {"rent_share", "unemployment", "disasters"})
+        self.assertEqual(low, {"monthly_rent", "unemployment", "disasters"})
+
+    def test_rent_is_scored_in_dollars_not_against_pay(self):
+        """Pay counts once: rent's score ignores pay entirely."""
+        self.assertNotIn("rent_share", s.FACTORS)
+        table = toy()
+        moved = table.assign(finance_pay=[30.0, 20.0, 10.0])
+        self.assertEqual(s.percentiles(table)["monthly_rent"].tolist(),
+                         s.percentiles(moved)["monthly_rent"].tolist())
 
     def test_ties_share_the_average_percentile(self):
         p = s.percentiles(toy(unemployment=[3.0, 3.0, 9.0]))
@@ -46,15 +54,36 @@ class Percentiles(unittest.TestCase):
         with self.assertRaises(ValueError):
             s.percentiles(toy().head(1))
 
+    def test_each_factor_has_its_own_fixed_reference_population(self):
+        """Every covered county that reports the factor."""
+        table = data.load_counties()
+        self.assertEqual(s.reference_sizes(table), {
+            "finance_pay": 1320, "monthly_rent": 1366, "finance_jobs": 1320,
+            "finance_concentration": 1320, "unemployment": 1366,
+            "domestic_migration": 1358, "disasters": 1366})
+        p = s.percentiles(table)
+        for key in s.FACTORS:
+            self.assertEqual(p[key].notna().sum(), table[key].notna().sum())
+            self.assertTrue(p[key].dropna().between(0, 100).all(), key)
+
+    def test_weights_never_change_a_percentile(self):
+        table = data.load_profiles()
+        base = s.score_counties(table).filter(like="pct_")
+        only = {k: 0 for k in KEYS} | {"monthly_rent": 1}
+        pd.testing.assert_frame_equal(
+            base, s.score_counties(table, only).filter(like="pct_"))
+
     def test_real_data_matches_the_written_formula(self):
         """Recount every factor from B, T and N, without pandas ranking."""
         table = data.load_counties()
         p = s.percentiles(table)
-        ref = table[s.has_complete_data(table)]
-        for fips in ("05007", "36061", "27053"):
-            i = ref.index[ref["fips"] == fips][0]
+        for fips in ("05007", "36061", "27053", "11001", "09001"):
+            i = table.index[table["fips"] == fips][0]
             for key, factor in s.FACTORS.items():
-                mine, values = ref.at[i, key], ref[key].tolist()
+                mine, values = table.at[i, key], table[key].dropna().tolist()
+                if pd.isna(mine):
+                    self.assertTrue(pd.isna(p.at[i, key]), (fips, key))
+                    continue
                 worse = sum(v < mine if factor.higher_is_better else v > mine
                             for v in values)
                 tied = sum(v == mine for v in values) - 1
@@ -110,6 +139,19 @@ class Weights(unittest.TestCase):
         with self.assertRaises(ValueError):
             s.normalize_weights(weights(weather=1))
 
+    def test_a_zero_weight_adds_zero_even_when_missing(self):
+        p = s.percentiles(toy()).assign(disasters=[float("nan"), 0, 100])
+        points = s.contributions(p, weights(disasters=0))
+        self.assertEqual(points["disasters"].tolist(), [0, 0, 0])
+        self.assertTrue(s.fit_scores(p, weights(disasters=0)).notna().all())
+        self.assertTrue(pd.isna(s.fit_scores(p, weights()).iloc[0]))
+
+    def test_weighted_factors(self):
+        self.assertEqual(s.weighted_factors(weights()), KEYS)
+        self.assertEqual(s.weighted_factors(weights(finance_pay=0,
+                                                    disasters=0)),
+                         KEYS[1:-1])
+
     def test_contributions_add_up_to_the_score(self):
         p = s.percentiles(data.load_counties())
         points = s.contributions(p, s.DEFAULT_WEIGHTS).sum(axis=1, skipna=False)
@@ -146,6 +188,20 @@ class Filtering(unittest.TestCase):
         self.assertIn("hidden from rankings",
                       s.ranking_status(small.iloc[0]))
 
+    def test_missing_job_counts_and_the_minimum(self):
+        """Above 0 the minimum can't be checked, so the county is hidden."""
+        table = toy(finance_jobs=[float("nan"), 250.0, 251.0])
+        no_jobs = weights(finance_jobs=0)
+        scored = s.score_counties(table, no_jobs)
+        self.assertTrue(scored["fit_score"].notna().all())
+        self.assertEqual(len(s.rank_counties(scored, 0)), 3)
+        self.assertEqual(set(s.rank_counties(scored, 1)["fips"]),
+                         {"00002", "00003"})
+        status = s.ranking_status(scored.iloc[0], 250, no_jobs)
+        self.assertIn("can't be checked", status)
+        self.assertEqual(s.ranking_status(scored.iloc[0], 0, no_jobs),
+                         "Ranked")
+
     def test_filter_above_every_county_is_empty_not_an_error(self):
         self.assertEqual(len(s.rank_counties(self.scored, 10**9)), 0)
 
@@ -174,7 +230,7 @@ class MissingData(unittest.TestCase):
     def county(self, fips):
         return self.scored[self.scored["fips"] == fips].iloc[0]
 
-    def test_one_missing_factor_means_no_score(self):
+    def test_one_missing_weighted_factor_means_no_score(self):
         for key in KEYS:
             table = toy()
             table[key] = table[key].astype(float)
@@ -183,11 +239,32 @@ class MissingData(unittest.TestCase):
             self.assertTrue(pd.isna(scored.at[0, "fit_score"]), key)
             self.assertTrue(scored.loc[1:, "fit_score"].notna().all(), key)
 
-    def test_zero_weight_does_not_make_a_county_eligible(self):
-        only = {k: 0 for k in KEYS} | {"unemployment": 1}
-        scored = s.score_counties(self.table, only)
+    def test_a_missing_factor_weighted_zero_does_not_block_a_score(self):
+        for key in KEYS:
+            table = toy()
+            table[key] = table[key].astype(float)
+            table.loc[0, key] = float("nan")
+            scored = s.score_counties(table, weights(**{key: 0}))
+            self.assertTrue(scored["fit_score"].notna().all(), key)
+
+    def test_dc_and_connecticut_score_when_finance_is_weighted_zero(self):
+        no_finance = weights(finance_pay=0, finance_jobs=0,
+                             finance_concentration=0, domestic_migration=0)
+        scored = s.score_counties(self.table, no_finance)
+        self.assertTrue(scored["fit_score"].notna().all())
         dc = scored[scored["fips"] == "11001"].iloc[0]
-        self.assertTrue(pd.isna(dc["fit_score"]))
+        self.assertAlmostEqual(dc["fit_score"], (
+            25 * dc["pct_monthly_rent"] + 10 * dc["pct_unemployment"]
+            + 5 * dc["pct_disasters"]) / 40, 9)
+        self.assertEqual(len(s.rank_counties(scored, 0)), 1366)
+        # The job minimum still can't be checked for them.
+        self.assertEqual(len(s.rank_counties(scored)), 1088)
+        # Connecticut has no migration rate, so weighting it blocks them.
+        with_migration = s.score_counties(
+            self.table, {**no_finance, "domestic_migration": 5})
+        ct = with_migration[with_migration["state"] == "CT"]
+        self.assertTrue(ct["fit_score"].isna().all())
+        self.assertEqual(with_migration["fit_score"].notna().sum(), 1358)
 
     def test_dc_is_unranked_explained_and_still_researchable(self):
         dc = self.county("11001")
@@ -195,6 +272,9 @@ class MissingData(unittest.TestCase):
         self.assertTrue(pd.isna(dc["fit_score"]))
         self.assertGreater(dc["monthly_rent"], 0)
         self.assertIn("withholds", s.ranking_status(dc))
+        self.assertIn("set the weight on average finance industry pay, "
+                      "finance employment and finance employment location "
+                      "quotient to 0", s.ranking_status(dc))
         self.assertNotIn("11001", set(s.rank_counties(self.scored, 0)["fips"]))
 
     def test_connecticut_is_unranked_and_explained(self):
@@ -207,7 +287,7 @@ class MissingData(unittest.TestCase):
         unranked = self.scored["fit_score"].isna()
         self.assertEqual(unranked.sum(), 46)
         self.assertTrue((unranked
-                         == (self.scored["not_ranked_reason"] != "")).all())
+                         == (self.scored["missing_data_reason"] != "")).all())
 
     def test_suppressed_values_are_blank_not_zero(self):
         for key in ("finance_pay", "finance_jobs", "finance_concentration"):
@@ -227,8 +307,11 @@ class OwnSalary(unittest.TestCase):
 class ApprovedWording(unittest.TestCase):
     def test_labels(self):
         f = s.FACTORS
-        self.assertEqual(f["rent_share"].label,
+        self.assertEqual(f["monthly_rent"].label, "Monthly asking rent")
+        self.assertEqual(f["monthly_rent"].weight, 25)
+        self.assertEqual(s.RENT_SHARE.label,
                          "Rent as a share of average finance pay")
+        self.assertIn("not part of the fit score", s.RENT_SHARE.description)
         self.assertIn("Not a starting salary", f["finance_pay"].description)
         self.assertIn("whatever their citizenship",
                       f["domestic_migration"].description)

@@ -1,10 +1,12 @@
 """Plain-language readings of a county's numbers."""
 import pandas as pd
 
-from arbitrage.scoring import DEFAULT_MIN_JOBS, FACTORS, normalize_weights
+from arbitrage.scoring import (DEFAULT_MIN_JOBS, FACTORS, normalize_weights,
+                               weighted_factors)
 
 SHORT_LABELS = {
     "finance_pay": "Finance pay",
+    "monthly_rent": "Monthly rent",
     "rent_share": "Rent share of pay",
     "finance_jobs": "Finance jobs",
     "finance_concentration": "Location quotient",
@@ -14,6 +16,7 @@ SHORT_LABELS = {
 }
 NOUNS = {
     "finance_pay": "average finance pay",
+    "monthly_rent": "monthly rent",
     "rent_share": "rent as a share of pay",
     "finance_jobs": "the number of finance jobs",
     "finance_concentration": "finance concentration",
@@ -44,6 +47,8 @@ def value_text(county: pd.Series, key: str) -> str:
         return text
     if key == "finance_pay":
         return f"${value:,.0f}"
+    if key == "monthly_rent":
+        return f"${value:,.0f} a month"
     if key == "rent_share":
         return f"{value:.1%} (${county['monthly_rent']:,.0f} a month)"
     if key == "finance_jobs":
@@ -59,9 +64,8 @@ def value_text(county: pd.Series, key: str) -> str:
 
 def strengths_and_weaknesses(county: pd.Series, high=75, low=25):
     """Factor keys scoring at or above `high`, and at or below `low`."""
-    scores = {k: county[f"pct_{k}"] for k in FACTORS}
-    if pd.isna(list(scores.values())).any():
-        return [], []
+    scores = {k: county[f"pct_{k}"] for k in FACTORS
+              if pd.notna(county[f"pct_{k}"])}
     strong = sorted((k for k in scores if scores[k] >= high),
                     key=lambda k: -scores[k])
     weak = sorted((k for k in scores if scores[k] <= low),
@@ -70,8 +74,10 @@ def strengths_and_weaknesses(county: pd.Series, high=75, low=25):
 
 
 def relative_extremes(county: pd.Series, count: int = 2):
-    """A scored county's highest and lowest factors, with no overlap."""
-    order = sorted(FACTORS, key=lambda k: -county[f"pct_{k}"])
+    """A county's highest and lowest scored factors, with no overlap."""
+    known = [k for k in FACTORS if pd.notna(county[f"pct_{k}"])]
+    order = sorted(known, key=lambda k: -county[f"pct_{k}"])
+    count = min(count, len(order) // 2)
     return order[:count], order[::-1][:count]
 
 
@@ -97,15 +103,18 @@ def county_insights(county: pd.Series, scored: pd.DataFrame,
     found = []
     if pd.notna(county["fit_score"]):
         normal = normalize_weights(weights)
-        gained = {k: normal[k] * county[f"pct_{k}"] for k in FACTORS}
-        lost = {k: normal[k] * (100 - county[f"pct_{k}"]) for k in FACTORS}
+        used = weighted_factors(weights)
+        gained = {k: normal[k] * county[f"pct_{k}"] for k in used}
+        lost = {k: normal[k] * (100 - county[f"pct_{k}"]) for k in used}
         best, worst = max(gained, key=gained.get), max(lost, key=lost.get)
         found.append((
             "What drives the score",
             f"The biggest gain comes from {NOUNS[best]}: {gained[best]:.1f} of "
             f"its {county['fit_score']:.1f} points. The biggest loss comes "
             f"from {NOUNS[worst]}, which costs it {lost[worst]:.1f} points."))
-        usual = scored[scored["fit_score"].notna()]
+    if pd.notna(county["fit_score"]) and pd.notna(county["finance_pay"]):
+        usual = scored[scored["fit_score"].notna()
+                       & scored["finance_pay"].notna()]
         found.append((
             "Pay against rent",
             "Compared with the median scored county, average finance pay is "
@@ -142,14 +151,17 @@ def lead_change(a: pd.Series, b: pd.Series, weights: dict):
     Returns (factor key, new weight), or None. Moves are in steps of 5, the
     same as the sliders, and must leave a lead of at least 0.1 point.
     """
-    gaps = {k: a[f"pct_{k}"] - b[f"pct_{k}"] for k in FACTORS}
+    # Only factors both counties report: weighting any other would leave one
+    # of them without a score.
+    gaps = {k: a[f"pct_{k}"] - b[f"pct_{k}"] for k in FACTORS
+            if pd.notna(a[f"pct_{k}"]) and pd.notna(b[f"pct_{k}"])}
 
     def lead(trial):
         total = sum(trial.values())
-        return sum(trial[k] * gaps[k] for k in FACTORS) / total if total else 0
+        return sum(trial[k] * gaps[k] for k in gaps) / total if total else 0
 
     now, best = lead(weights), None
-    for key in FACTORS:
+    for key in gaps:
         for value in range(0, 101, 5):
             then = lead({**weights, key: value})
             move = abs(value - weights[key])
@@ -225,9 +237,10 @@ def _list(words: list[str]) -> str:
 def data_warnings(county: pd.Series, rent: pd.Series) -> list[str]:
     """Data quality notes for one county. `rent` is its full calendar."""
     notes = []
-    if county["not_ranked_reason"]:
-        notes.append(county["not_ranked_reason"]
-                     + " It has no fit score, and nothing is estimated.")
+    if county["missing_data_reason"]:
+        notes.append(county["missing_data_reason"] + " Measures it lacks "
+                     "can't be scored, and nothing is estimated. It gets a "
+                     "fit score only if those measures are weighted 0.")
     if pd.notna(county["finance_jobs"]) \
             and county["finance_jobs"] < DEFAULT_MIN_JOBS:
         notes.append(f"Only {county['finance_jobs']:,.0f} finance jobs, so "

@@ -18,7 +18,8 @@ def rank_text(county: pd.Series, ranked: pd.DataFrame) -> str:
     match = ranked.loc[ranked["fips"] == county["fips"], "rank"]
     if len(match):
         return f"Ranked {match.iloc[0]:,} of {len(ranked):,}"
-    return s.ranking_status(county, st.session_state["min_jobs"])
+    return s.ranking_status(county, st.session_state["min_jobs"],
+                            state.weights())
 
 
 def _swap() -> None:
@@ -48,7 +49,8 @@ def advantage(a: pd.Series, b: pd.Series, key: str) -> str:
         return "Can't compare"
     if x == y:
         return "Tie"
-    return a["name"] if (x > y) == s.FACTORS[key].higher_is_better else b["name"]
+    return a["name"] if (x > y) == s.MEASURES[key].higher_is_better \
+        else b["name"]
 
 
 def _advantage_cell(a: pd.Series, b: pd.Series, key: str) -> str:
@@ -80,7 +82,8 @@ def summary(a: pd.Series, b: pd.Series) -> str:
     if pd.isna(a["fit_score"]) or pd.isna(b["fit_score"]):
         return text + " Missing data means there is no overall winner."
     weights = s.normalize_weights(state.weights())
-    gaps = {k: weights[k] * (a[f"pct_{k}"] - b[f"pct_{k}"]) for k in s.FACTORS}
+    gaps = {k: weights[k] * (a[f"pct_{k}"] - b[f"pct_{k}"])
+            for k in s.weighted_factors(weights)}
     if abs(a["fit_score"] - b["fit_score"]) < 0.05:
         return text + " Their overall scores are level."
     winner = a if a["fit_score"] > b["fit_score"] else b
@@ -94,6 +97,8 @@ def _points(a: pd.Series, b: pd.Series) -> None:
     weights = s.normalize_weights(state.weights())
 
     def cell(county, key):
+        if not weights[key]:
+            return "0.00"
         points = county[f"pct_{key}"] * weights[key]
         return "–" if pd.isna(points) else f"{points:.2f}"
 
@@ -131,13 +136,19 @@ def render() -> None:
     st.header("Key numbers", anchor=False)
     ui.table(["Measure", a["name"], b["name"], "Advantage"],
              [[f.label, value_text(a, k), value_text(b, k),
-               _advantage_cell(a, b, k)] for k, f in s.FACTORS.items()])
+               _advantage_cell(a, b, k)] for k, f in s.FACTORS.items()]
+             + [[s.RENT_SHARE.label + " (context, not scored)",
+                 value_text(a, "rent_share"), value_text(b, "rent_share"),
+                 _advantage_cell(a, b, "rent_share")]])
     ui.small("Average finance pay covers everyone in the industry, including "
-             "executives. It is not a starting salary. " + ui.RENT_CREDIT)
+             "executives. It is not a starting salary. Rent share is shown "
+             "for context and is not part of the fit score. "
+             + ui.RENT_CREDIT)
 
     st.header("Strengths and weaknesses", anchor=False)
     if pd.isna(a["fit_score"]) and pd.isna(b["fit_score"]):
-        st.info("Neither county has complete data, so neither can be scored.")
+        st.info("Neither county has data for every measure you weight, so "
+                "neither can be scored.")
     else:
         ui.small("Scores from 0 to 100. Further right is better on every "
                  "measure, including rent and unemployment.")

@@ -13,9 +13,11 @@ def _card(county: pd.Series, key: str) -> tuple[str, str, str]:
     score = county[f"pct_{key}"]
     detail = "Not scored" if pd.isna(score) else f"Score {score:.0f} of 100"
     label, value = s.FACTORS[key].label, value_text(county, key)
-    if key == "rent_share":
-        value = value.split(" (")[0]
-        detail = f"${county['monthly_rent']:,.0f} a month. {detail}"
+    if key == "monthly_rent":
+        value = value.removesuffix(" a month")
+        share = county["rent_share"]
+        detail = ("A month. " if pd.isna(share) else
+                  f"{share:.1%} of average finance pay. ") + detail
     elif key == "domestic_migration" and value.endswith(" per 1,000"):
         value = value.removesuffix(" per 1,000")
         detail = f"Per 1,000 residents. {detail}"

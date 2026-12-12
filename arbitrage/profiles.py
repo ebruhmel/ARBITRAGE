@@ -30,8 +30,8 @@ INVESTOR_TYPES = (
         _weights(30, 5, 35, 20, 5, 5, 0)),
     InvestorType(
         "Wealth Builder", "Keep more of what finance pays.",
-        "Rent share is 45% and pay is 25%, which favors counties where rent "
-        "takes little of finance pay.",
+        "Monthly rent is 45% and pay is 25%, which favors counties with low "
+        "rent and solid finance pay.",
         "coins",
         _weights(25, 45, 10, 5, 10, 0, 5)),
     InvestorType(

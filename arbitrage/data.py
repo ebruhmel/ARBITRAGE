@@ -68,7 +68,8 @@ def _government() -> pd.DataFrame:
     return pd.read_csv(GOVERNMENT_FILE, dtype={"fips": str})
 
 
-def not_ranked_reason(fips: str, fin_status: str) -> str:
+def missing_data_reason(fips: str, fin_status: str) -> str:
+    """Why a county's finance (or Connecticut's migration) data is blank."""
     if fips.startswith("09"):
         return ("Connecticut's sources use two different sets of county "
                 "boundaries, so its finance and migration data cannot be "
@@ -80,7 +81,7 @@ def not_ranked_reason(fips: str, fin_status: str) -> str:
 
 
 def load_counties() -> pd.DataFrame:
-    """All 1,366 counties, including those that cannot be ranked."""
+    """All 1,366 counties, including those with missing data."""
     rents = _rent_file()
     table = pd.DataFrame({
         "fips": rents["fips"], "county": rents["RegionName"],
@@ -89,14 +90,14 @@ def load_counties() -> pd.DataFrame:
     }).merge(_government(), on="fips", how="left", validate="1:1")
     table["rent_share"] = table["monthly_rent"] * 12 / table["finance_pay"]
     table["short_rent_history"] = table["rent_months_available"] < 12
-    table["not_ranked_reason"] = [
-        not_ranked_reason(*row) for row in zip(table["fips"],
+    table["missing_data_reason"] = [
+        missing_data_reason(*row) for row in zip(table["fips"],
                                                table["fin_status"])]
     return table[["fips", "county", "state", "finance_pay", "monthly_rent",
                   "rent_share", "finance_jobs", "finance_concentration",
                   "unemployment", "domestic_migration", "disasters",
                   "rent_months_available", "short_rent_history",
-                  "not_ranked_reason"]]
+                  "missing_data_reason"]]
 
 
 def load_rent_history() -> pd.DataFrame:

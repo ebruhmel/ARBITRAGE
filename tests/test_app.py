@@ -217,7 +217,37 @@ class Screener(unittest.TestCase):
         out = screener.apply_filters(self.ranked, search="benton",
                                      states=["AR"])
         self.assertEqual(out["name"].tolist(), ["Benton County, AR"])
-        self.assertEqual(out["rank"].iloc[0], 255)
+        self.assertEqual(out["rank"].iloc[0], 197)
+
+    def test_state_filter_applies_to_the_table_and_the_map(self):
+        import json
+        expected = self.ranked[self.ranked["state"].isin(["AR", "TX"])]
+        app = page("screener", states=["AR", "TX"])
+        table = app.dataframe[0].value
+        self.assertEqual(table["County"].tolist(), expected["name"].tolist())
+        self.assertEqual(table["National rank"].tolist(),
+                         expected["rank"].tolist())
+        figure = json.loads(app.get("plotly_chart")[0].proto.spec)
+        gray, shaded = figure["data"]
+        self.assertEqual(sorted(shaded["locations"]),
+                         sorted(expected["fips"]))
+        self.assertEqual(len(gray["locations"]) + len(shaded["locations"]),
+                         1366)
+        self.assertIn("Outside your filters",
+                      {note for _, note in gray["customdata"]})
+
+    def test_state_filter_sits_in_the_first_row(self):
+        app = page("screener")
+        self.assertEqual(app.multiselect[0].label, "States")
+        self.assertEqual(app.multiselect[0].key, "_w_states")
+
+    def test_pay_filter_at_zero_keeps_counties_without_pay(self):
+        no_pay = s.score_counties(data.load_profiles(), {
+            **s.DEFAULT_WEIGHTS, "finance_pay": 0, "finance_jobs": 0,
+            "finance_concentration": 0})
+        ranked = s.rank_counties(no_pay, 0)
+        self.assertEqual(len(screener.apply_filters(ranked)), 1358)
+        self.assertEqual(len(screener.apply_filters(ranked, min_pay=1)), 1320)
 
     def test_each_filter(self):
         f = screener.apply_filters
@@ -252,6 +282,25 @@ class MissingValues(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.scored = s.score_counties(data.load_profiles())
+
+    def test_dc_scores_when_finance_is_weighted_zero(self):
+        no_finance = {**ZERO, "weight_monthly_rent": 25,
+                      "weight_unemployment": 10, "weight_disasters": 5}
+        app = page("intelligence", profile="11001", **no_finance)
+        self.assertEqual([e.value for e in app.exception], [])
+        body = text(app)
+        self.assertIn("finance job count is unavailable", body)
+        self.assertIn("How it scores", body)
+        app = page("screener", min_jobs=0, **no_finance)
+        self.assertIn("Washington, DC (District of Columbia)",
+                      app.dataframe[0].value["County"].tolist())
+        app = page("screener", **no_finance)
+        self.assertNotIn("Washington, DC (District of Columbia)",
+                         app.dataframe[0].value["County"].tolist())
+        self.assertIn("can't be checked", text(app))
+        app = page("head_to_head", county_a="11001", county_b="05007",
+                   **no_finance)
+        self.assertEqual([e.value for e in app.exception], [])
 
     def test_dc_profile_explains_itself(self):
         app = page("intelligence", profile="11001")
@@ -507,7 +556,7 @@ class Insights(unittest.TestCase):
             scores = sorted(county[f"pct_{k}"] for k in s.FACTORS)
             self.assertEqual([county[f"pct_{k}"] for k in low], scores[:2])
             without += not weak
-        self.assertEqual(without, 265)
+        self.assertEqual(without, 229)
 
     def test_relative_weaknesses_are_shown_and_labeled(self):
         complete = self.scored[self.scored["fit_score"].notna()]
@@ -553,15 +602,27 @@ class Methodology(unittest.TestCase):
         for phrase in ("including itself", "not a starting salary",
                        "where people work", "Washington, DC", "Connecticut",
                        "don't predict future", "11.6%", "FIPS",
-                       "255 of 1,088"):
+                       "197 of 1,088", "not part of the fit score",
+                       "(940 + 1 ÷ 2) ÷ 1,319 × 100 = **71.3**",
+                       "(568 + 0 ÷ 2) ÷ 1,365 × 100 = **41.6**"):
             self.assertIn(phrase, body)
 
+    def test_outdated_claims_are_gone(self):
+        body = text(page("how_this_works"))
+        for phrase in ("Pay counts twice", "needs all seven",
+                       "reference population of **1,320", "N** is 1,320"):
+            self.assertNotIn(phrase, body)
+
     def test_quoted_counts_are_true(self):
-        full = s.score_counties(data.load_profiles())
-        pay = full.loc[full["fit_score"].notna(), "finance_pay"]
+        full = data.load_profiles()
+        pay, rent = full["finance_pay"].dropna(), full["monthly_rent"]
         self.assertEqual((pay < 96387).sum(), 940)
         self.assertEqual((pay == 96387).sum() - 1, 1)
         self.assertEqual(len(pay), 1320)
+        benton = rent[full["fips"] == "05007"].iloc[0]
+        self.assertEqual((rent > benton).sum(), 568)
+        self.assertEqual((rent == benton).sum() - 1, 0)
+        self.assertEqual(len(rent), 1366)
 
 
 if __name__ == "__main__":

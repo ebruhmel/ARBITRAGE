@@ -68,7 +68,9 @@ python -m unittest
 | Methodology section | `methodology.md` and `FACTORS` descriptions |
 
 - Score the full county table first, then filter. Never score a filtered table.
-- Show `monthly_rent` wherever `rent_share` appears.
+- Show `monthly_rent` wherever `rent_share` appears, and never add `rent_share` to
+  `FACTORS`: it is context only (`RENT_SHARE`).
 - Use the labels and descriptions in `FACTORS`.
-- Show `ranking_status()` on every county page.
+- Show `ranking_status(county, min_jobs, weights)`, with the visitor's weights, on every
+  county page.
 - Cite "Data Provided by Zillow Group" on pages that show rent.

@@ -57,9 +57,11 @@ def score_map(shown: pd.DataFrame, others: pd.DataFrame) -> go.Figure:
         details = pd.DataFrame({
             "name": shown["name"],
             "rank": shown["rank"].map("{:,}".format),
-            "pay": shown["finance_pay"].map("${:,.0f}".format),
+            "pay": shown["finance_pay"].map(
+                lambda v: "not available" if pd.isna(v) else f"${v:,.0f}"),
             "rent": shown["monthly_rent"].map("${:,.0f}".format),
-            "share": shown["rent_share"].map("{:.1%}".format)})
+            "share": shown["rent_share"].map(
+                lambda v: "" if pd.isna(v) else f" ({v:.1%} of pay)")})
         fig.add_choropleth(
             geojson=COUNTY_SHAPES, locations=shown["fips"],
             z=shown["fit_score"], zmin=0, zmax=100,
@@ -73,8 +75,8 @@ def score_map(shown: pd.DataFrame, others: pd.DataFrame) -> go.Figure:
             hovertemplate="<b>%{customdata[0]}</b><br>"
                           "Fit score %{z:.1f}, rank %{customdata[1]}<br>"
                           "Avg. finance pay %{customdata[2]}<br>"
-                          "Rent %{customdata[3]} a month "
-                          "(%{customdata[4]} of pay)<extra></extra>")
+                          "Rent %{customdata[3]} a month"
+                          "%{customdata[4]}<extra></extra>")
     fig.update_geos(scope="usa", bgcolor="rgba(0,0,0,0)", showlakes=False,
                     landcolor="#131E32", subunitcolor="#3A4A66",
                     countrycolor="#3A4A66", showframe=False)
@@ -103,7 +105,14 @@ def _label_ends(fig, ends) -> None:
 
 def pay_against_rent(counties: pd.DataFrame, top: pd.DataFrame,
                      share: float) -> go.Figure:
-    """Average finance pay and rent. The line marks the median rent share."""
+    """Average finance pay and rent. The line marks the median rent share.
+
+    Counties without reported finance pay can't be placed, so they are left
+    out, and the top match is labeled only if it can be placed.
+    """
+    counties = counties[counties["finance_pay"].notna()]
+    labeled = len(top) and pd.notna(top.iloc[0]["finance_pay"])
+    top = top[top["finance_pay"].notna()]
     low = counties["finance_pay"].min() * 0.95
     high = counties["finance_pay"].max() * 1.1
     fig = go.Figure()
@@ -133,7 +142,7 @@ def pay_against_rent(counties: pd.DataFrame, top: pd.DataFrame,
                            x=0.01 if left else 0.99, y=y, showarrow=False,
                            xanchor="left" if left else "right", yanchor=place,
                            font=dict(color=MUTED, size=12))
-    if len(top):
+    if labeled:
         best = top.iloc[0]
         fig.add_annotation(      # sits in the empty corner at any screen size
             x=math.log10(best["finance_pay"]),
@@ -156,7 +165,7 @@ def pay_against_rent(counties: pd.DataFrame, top: pd.DataFrame,
 
 
 def factor_bars(county: pd.Series) -> go.Figure:
-    """One county's seven percentile scores."""
+    """One county's seven percentile scores. Unscored ones stay empty."""
     keys = list(FACTORS)[::-1]
     scores = [county[f"pct_{k}"] for k in keys]
     fig = go.Figure(go.Bar(      # pale track: every bar is out of 100
@@ -166,7 +175,8 @@ def factor_bars(county: pd.Series) -> go.Figure:
     fig.add_trace(go.Bar(
         x=scores, y=[SHORT_LABELS[k] for k in keys], orientation="h",
         width=0.5, marker=dict(color=GREEN, cornerradius=3),
-        text=[f"<b>{v:.0f}</b>" for v in scores], textposition="outside",
+        text=["" if pd.isna(v) else f"<b>{v:.0f}</b>" for v in scores],
+        textposition="outside",
         textfont=dict(color=TEXT, size=14), cliponaxis=False,
         customdata=[value_text(county, k) for k in keys],
         hovertemplate="%{y}: %{customdata}<br>Score %{x:.1f}<extra></extra>"))

@@ -67,8 +67,8 @@ is not permission from Zillow, which owns the data.
 
 **What that doesn't prevent**
 - Rents shown on screen reach the visitor's browser, so a determined person could copy them.
-- Fit scores depend on rent share. Giving rent share all the weight shows the *order* of
-  counties by rent share, though not the rents.
+- Fit scores depend on rent. Giving monthly rent all the weight shows the *order* of
+  counties by rent, though not the rents.
 
 If Zillow objects, take the site down, then remove rents from it.
 

@@ -25,7 +25,9 @@ def apply_filters(ranked: pd.DataFrame, search="", states=(), min_pay=0,
                   max_rent=0, max_share=100, hide_short=False) -> pd.DataFrame:
     """Narrow a ranked table. Ranks and scores are left untouched.
 
-    A max_rent of 0 and a max_share of 100 mean no limit.
+    A min_pay of 0, a max_rent of 0 and a max_share of 100 mean no limit.
+    A pay or rent-share limit hides counties whose finance pay is unavailable,
+    because they can't be checked against it.
     """
     keep = pd.Series(True, index=ranked.index)
     if search.strip():
@@ -33,7 +35,8 @@ def apply_filters(ranked: pd.DataFrame, search="", states=(), min_pay=0,
                                             regex=False)
     if states:
         keep &= ranked["state"].isin(states)
-    keep &= ranked["finance_pay"] >= min_pay
+    if min_pay:
+        keep &= ranked["finance_pay"] >= min_pay
     if max_rent:
         keep &= ranked["monthly_rent"] <= max_rent
     if max_share < 100:
@@ -61,13 +64,16 @@ def _filters(table: pd.DataFrame) -> dict:
     with st.expander("Pay and housing filters"):
         d, e, f = st.columns(3)
         d.number_input("Minimum average finance pay ($)", min_value=0,
-                       step=5000, help="Average pay is not a starting salary.",
+                       step=5000, help="Average pay is not a starting salary. "
+                       "0 means no limit.",
                        **state.bind("min_pay"))
         e.number_input("Maximum monthly rent ($)", min_value=0, step=100,
                        help="0 means no limit.", **state.bind("max_rent"))
         f.number_input("Maximum rent share of average finance pay (%)",
                        min_value=1, max_value=100, step=1,
-                       help="100 means no limit.", **state.bind("max_share"))
+                       help="For context only; rent share is not part of the "
+                       "fit score. 100 means no limit.",
+                       **state.bind("max_share"))
         g, h = st.columns([2, 1], vertical_alignment="center")
         g.checkbox("Hide counties with under 12 months of rent history",
                    **state.bind("hide_short"))
@@ -80,16 +86,20 @@ def _filters(table: pd.DataFrame) -> dict:
 def _map(scored: pd.DataFrame, shown: pd.DataFrame) -> None:
     others = scored[~scored["fips"].isin(shown["fips"])].copy()
     others["note"] = [
-        "Not ranked: key data is unavailable" if pd.isna(score)
-        else "Outside your filters" for score in others["fit_score"]]
+        "Not ranked: data for a weighted measure is unavailable"
+        if pd.isna(score) else
+        "Hidden: its finance job count is unavailable, so your job minimum "
+        "can't be checked" if pd.isna(jobs) and st.session_state["min_jobs"]
+        else "Outside your filters"
+        for score, jobs in zip(others["fit_score"], others["finance_jobs"])]
     with st.container(key="map_area"):
         ui.map_notice()
         ui.chart(charts.score_map(shown, others), "map",
                  describe.score_map(shown), scrollZoom=False)
     ui.small("Brighter green means a higher fit score, always on the same 0 "
-             "to 100 scale. Gray counties are outside your filters or not "
-             "ranked. The darkest areas are not in Zillow's rent data. "
-             + ui.RENT_CREDIT)
+             "to 100 scale. Gray counties are outside your filters, including "
+             "your state choice, or not ranked. The darkest areas are not in "
+             "Zillow's rent data. " + ui.RENT_CREDIT)
 
 
 def _ranking(shown: pd.DataFrame) -> None:
@@ -101,7 +111,7 @@ def _ranking(shown: pd.DataFrame) -> None:
         message, research, compare = st.columns(
             [2, 1, 1], vertical_alignment="center")
     event = st.dataframe(
-        view.style.format(FORMATS), hide_index=True, width="stretch",
+        view.style.format(FORMATS, na_rep="–"), hide_index=True, width="stretch",
         height=458, row_height=38, on_select="rerun",
         selection_mode="multi-row", key="ranking", column_config={
             "National rank": st.column_config.Column("Rank", width=70),
@@ -111,8 +121,10 @@ def _ranking(shown: pd.DataFrame) -> None:
                 min_value=0, max_value=100, width=150),
             "Avg. finance pay": st.column_config.Column(
                 help=s.FACTORS["finance_pay"].description),
+            "Monthly rent": st.column_config.Column(
+                help=s.FACTORS["monthly_rent"].description),
             "Rent share": st.column_config.Column(
-                help=s.FACTORS["rent_share"].description),
+                help=s.RENT_SHARE.description),
             "Migration / 1,000": st.column_config.Column(
                 help=s.FACTORS["domestic_migration"].description),
             "Rent history": st.column_config.Column(
@@ -152,26 +164,41 @@ def selection_text(picked: pd.DataFrame) -> str:
 def download_csv(shown: pd.DataFrame) -> bytes:
     """The ranking without rent, or rent share, which would reveal it."""
     columns = ["rank", "fips", "county", "state", "fit_score",
-               *(k for k in s.FACTORS if k != "rent_share")]
+               *(k for k in s.FACTORS if k != "monthly_rent")]
     return shown[columns].assign(
         rent_credit="Fit score uses rent: Data Provided by Zillow Group"
     ).to_csv(index=False).encode()
 
 
 def _eligibility(scored: pd.DataFrame) -> None:
-    missing = scored[scored["fit_score"].isna()].sort_values("name")
-    small = scored["finance_jobs"] < st.session_state["min_jobs"]
+    minimum, weights = st.session_state["min_jobs"], state.weights()
+    unscored = scored["fit_score"].isna()
+    passes = s.meets_job_minimum(scored, minimum)
+    small = ~unscored & ~passes & scored["finance_jobs"].notna()
+    unknown = ~unscored & ~passes & scored["finance_jobs"].isna()
+    gaps = scored[scored["missing_data_reason"] != ""].sort_values("name")
+    lines = [f"- **{unscored.sum():,} counties are not scored** because data "
+             "for a measure you weight is withheld or cannot be matched. We "
+             "never estimate it. Set that measure's weight to 0 to score "
+             "them.",
+             f"- **{small.sum():,} counties are hidden** because they have "
+             f"fewer than {minimum:,} finance jobs."]
+    if unknown.sum():
+        lines.append(f"- **{unknown.sum():,} scored counties are hidden** "
+                     "because BLS withholds or can't match their finance job "
+                     f"count, so the {minimum:,}-job minimum can't be "
+                     "checked. Set the minimum to 0 to include them.")
+    sizes = s.reference_sizes(scored)
+    lines.append("- Filters never change a score. Each measure compares a "
+                 "county with every covered county that reports it: "
+                 f"{min(sizes.values()):,} to {max(sizes.values()):,} "
+                 "counties, the same whatever you filter or weight.")
     with st.expander("Which counties are missing, and why"):
-        st.markdown(
-            f"- **{len(missing)} counties are not ranked** because key data "
-            "is withheld or cannot be matched. We never estimate it.\n"
-            f"- **{small.sum():,} counties are hidden** because they have "
-            f"fewer than {st.session_state['min_jobs']:,} finance jobs.\n"
-            f"- Filters never change a score. Every county is measured "
-            f"against the same {scored['fit_score'].notna().sum():,} "
-            "counties.")
-        ui.table(["County", "Reason"],
-                 missing[["name", "not_ranked_reason"]].values.tolist())
+        st.markdown("\n".join(lines))
+        ui.table(["County", "Missing data", "With your settings"],
+                 [[c["name"], c["missing_data_reason"],
+                   s.ranking_status(c, minimum, weights)]
+                  for _, c in gaps.iterrows()])
 
 
 def render() -> None:

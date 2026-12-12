@@ -20,8 +20,9 @@ def pay_against_rent(shown: pd.DataFrame, top: pd.DataFrame,
             f"{len(shown):,} counties. The median rent share is {share:.1%}.")
     if len(top):
         best = top.iloc[0]
-        text += (f" Your top match is {best['name']}, with average finance "
-                 f"pay of {_money(best['finance_pay'])} and rent of "
+        pay = ("no reported average finance pay" if pd.isna(best["finance_pay"])
+               else f"average finance pay of {_money(best['finance_pay'])}")
+        text += (f" Your top match is {best['name']}, with {pay} and rent of "
                  f"{_money(best['monthly_rent'])} a month.")
     return text
 

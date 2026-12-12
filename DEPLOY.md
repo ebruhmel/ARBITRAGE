@@ -26,7 +26,7 @@ need uploading.
 ## After deploying, check
 - [ ] Open the app in a private window, signed out.
 - [ ] All six sections load.
-- [ ] Investor Profile's top five starts with Hennepin County, MN at 91.2.
+- [ ] Investor Profile's top five starts with Polk County, IA at 81.6.
 - [ ] Market Screener's map appears. Its table toolbar has no download button, and
       the downloaded CSV has no rent columns.
 - [ ] The Zillow credit is at the bottom of every section.

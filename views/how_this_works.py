@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from arbitrage import scoring as s, state, ui
+from arbitrage import data, scoring as s, state, ui
 from arbitrage.insights import value_text
 
 SOURCES = [
@@ -23,19 +23,24 @@ SOURCES = [
 ]
 
 
-def _overview() -> None:
+def _overview(table: pd.DataFrame) -> None:
+    scored = s.score_counties(table)
     st.header("The short version", anchor=False)
     st.markdown(
-        "We evaluate each county against a reference population of **1,320 "
-        "counties, including itself**, on seven measures. Each measure "
-        "becomes a score from 0 to 100: the closer to 100, the better the "
-        "county ranks. We combine the seven using your priorities to get a "
-        "**fit score**.")
+        "We score each county on seven measures. On each one, a county is "
+        "compared with **every covered county that reports that measure, "
+        "including itself**, and gets a score from 0 to 100: the closer to "
+        "100, the better it ranks. We combine the measures you weight above "
+        "zero to get a **fit score**.")
     ui.cards([
-        ("Counties covered", "1,366", "Every county with Zillow rent data"),
-        ("Scored", "1,320", "All seven measures available"),
-        ("Ranked by default", "1,088", "At least 250 finance jobs"),
-        ("U.S. population covered", "91.9%", "All 1,366 counties, 2024"),
+        ("Counties covered", f"{len(table):,}",
+         "Every county with Zillow rent data"),
+        ("Scored by default", f"{scored['fit_score'].notna().sum():,}",
+         "Data for every weighted measure"),
+        ("Ranked by default", f"{len(s.rank_counties(scored)):,}",
+         "At least 250 finance jobs"),
+        ("U.S. population covered", data.POPULATION_COVERED,
+         f"All {len(table):,} counties, 2024"),
     ])
     st.header("What to keep in mind", anchor=False)
     ui.notes([
@@ -51,31 +56,45 @@ def _overview() -> None:
 
 def _scoring(table: pd.DataFrame) -> None:
     st.header("The seven measures", anchor=False)
+    sizes = s.reference_sizes(table)
     ui.table(["Measure", "Default weight", "Better when", "What it means",
-              "Counties"],
+              "Counties (N)"],
              [[f.label, f"{f.weight}%",
                "Higher" if f.higher_is_better else "Lower", f.description,
-               f"{table[k].notna().sum():,}"] for k, f in s.FACTORS.items()],
+               f"{sizes[k]:,}"] for k, f in s.FACTORS.items()],
              numeric={1, 4})
+    ui.small("Rent is scored in dollars, on its own. Rent as a share of "
+             "average finance pay appears on some pages for context, but it "
+             "is not part of the fit score, so pay is counted only once.")
     st.header("The formulas", anchor=False)
     st.markdown("**Step 1.** Turn each measure into a percentile score:")
     st.latex(r"\text{score} = \frac{B + T/2}{N - 1} \times 100")
     st.markdown(
-        "- **N** is 1,320, the reference population, including the county "
-        "itself.\n"
+        "- **N** is the measure's reference population: every covered county "
+        "that reports it, including the county itself. It is listed in the "
+        "table above.\n"
         "- **B** is how many of those counties have a worse value.\n"
         "- **T** is how many *other* counties have the same value.\n\n"
-        "For rent share, unemployment and disasters, a higher number is worse."
-        "\n\n**Step 2.** Combine the scores using your weights:")
+        "For monthly rent, unemployment and disasters, a higher number is "
+        "worse.\n\n**Step 2.** Combine the scores of the measures you weight "
+        "above zero:")
     st.latex(r"\text{fit score} = \frac{\sum \text{weight} \times "
              r"\text{score}}{\sum \text{weight}}")
     st.header("The rules", anchor=False)
     st.markdown(
-        "- **The comparison group never changes.** Filters decide which "
-        "counties you see. They never change a score. Your weights do.\n"
+        "- **The comparison groups never change.** Each measure's group is "
+        "fixed by the data alone. Filters decide which counties you see, and "
+        "weights decide how much each measure counts. Neither changes a "
+        "county's 0 to 100 score on a measure.\n"
+        "- **A county needs data only for the measures you weight.** If a "
+        "measure you weight above zero is missing, the county gets no fit "
+        "score. We never estimate it. Measures weighted zero are ignored, "
+        "even when they are missing.\n"
         "- **Small finance markets are hidden by default.** Counties under "
         "250 finance jobs are left out of rankings because a few earners can "
-        "swing their average pay. You can change that number.\n"
+        "swing their average pay. You can change that number. While it is "
+        "above 0, counties whose job count is withheld or unmatched are "
+        "hidden too, because the minimum can't be checked.\n"
         "- **Ties share a score.** Equal fit scores also share a rank.\n"
         "- **A weight of zero** removes a measure from your score. If all "
         "seven are zero, we show no score.")
@@ -109,10 +128,28 @@ def _example() -> None:
     ui.table(["Measure", "Value", "Score", "Weight", "Points"], rows,
              numeric={2, 3, 4}, total=True)
     st.markdown(
-        f"Benton ranks **{benton['rank']} of {len(ranked):,}**. Take pay: "
-        "940 counties have lower average pay and 1 ties with Benton, so its "
-        "score is (940 + 0.5) ÷ 1,319 × 100 = **71.3**. At a 25% weight, that "
-        "adds **17.83** points.")
+        f"Benton ranks **{benton['rank']} of {len(ranked):,}**. "
+        + " ".join(_counted(full, benton, key, weights[key])
+                   for key in ("finance_pay", "monthly_rent")))
+
+
+def _counted(full: pd.DataFrame, county: pd.Series, key: str,
+             weight: float) -> str:
+    """One measure's score, recounted from B, T and N in words."""
+    values = full[key].dropna()
+    mine, better_high = county[key], s.FACTORS[key].higher_is_better
+    worse = int((values < mine).sum() if better_high
+                else (values > mine).sum())
+    ties = int((values == mine).sum()) - 1
+    score = (worse + ties / 2) / (len(values) - 1) * 100
+    noun = {"finance_pay": "lower average pay",
+            "monthly_rent": "higher monthly rent"}[key]
+    tied = f"{ties:,} tie{'s' if ties != 1 else ''} with Benton"
+    return (f"Take {s.FACTORS[key].label.lower()}: of the {len(values):,} "
+            f"counties that report it, {worse:,} have {noun} and {tied}, so "
+            f"its score is ({worse:,} + {ties:,} ÷ 2) ÷ {len(values) - 1:,} × "
+            f"100 = **{score:.1f}**. At a {weight:.0%} weight, that adds "
+            f"**{score * weight:.2f}** points.")
 
 
 def _sources() -> None:
@@ -135,15 +172,17 @@ def _sources() -> None:
         "use it to match all sources.\n\n"
         "The main outside source we added is the **BLS finance pay and jobs "
         "file**. It matched 1,358 of our 1,366 counties. BLS withholds the "
-        "figures for 38 of those, leaving 1,320. The 8 without a match are in "
-        "Connecticut.")
+        "figures for 38 of those, leaving 1,320 with finance pay, jobs and "
+        "location quotient. The 8 without a match are in Connecticut.")
 
 
 def _limits() -> None:
     st.header("Missing and withheld data", anchor=False)
     st.markdown(
-        "- **We never estimate missing data.** A county needs all seven "
-        "measures to be scored, and 46 don't have them.\n"
+        "- **We never estimate missing data.** A county needs data for every "
+        "measure you weight above zero. With the default weights, 46 "
+        "counties lack finance data and can't be scored. Set the finance "
+        "measures to zero and they can be.\n"
         "- **38 counties, including Washington, DC,** have finance data BLS "
         "withholds to protect confidentiality. That doesn't mean they scored "
         "badly.\n"
@@ -152,12 +191,12 @@ def _limits() -> None:
         "- You can still look up all 46 in County Intelligence.")
     st.header("What the numbers can't tell you", anchor=False)
     st.markdown(
-        "- **Finance measures overlap.** Four of the seven are about finance "
-        "and carry 80% of the default weight. Pay counts twice, alone and in "
-        "rent share.\n"
-        "- **High average pay can hide high rent.** Manhattan's rent share "
-        "looks low because very high earners raise its average pay. Always "
-        "check the dollar rent.\n"
+        "- **Finance measures overlap.** Pay, jobs and location quotient are "
+        "all about finance and carry 55% of the default weight. Larger "
+        "finance markets tend to do well on all three.\n"
+        "- **Rent share is context, not a score.** Manhattan's rent share "
+        "looks low because very high earners raise its average pay. The fit "
+        "score uses the dollar rent instead.\n"
         "- **Some finance jobs aren't counted locally.** BLS doesn't assign "
         "about 11.6% of U.S. private finance jobs to any county.\n"
         "- **Rent is a typical asking rent,** not the price of a one-bedroom. "
@@ -175,7 +214,8 @@ def render() -> None:
              "How we score counties, where the numbers come from, and what "
              "they can't tell you.")
     names = ["Overview", "Scoring", "Example", "Sources", "Limits"]
-    parts = (_overview, lambda: _scoring(state.counties()), _example,
+    parts = (lambda: _overview(state.counties()),
+             lambda: _scoring(state.counties()), _example,
              _sources, _limits)
     for tab, part in zip(st.tabs(names), parts):
         with tab:

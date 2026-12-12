@@ -13,7 +13,7 @@ They are not stored in this project.
 | data/county_government_2026-12-09.csv | built by scripts/build_government_data.py | 2026-12-09 | 3,152 | Government data for every county. The website reads this file and loads rents separately; see DATA.md. |
 | data_processed/county_base_2026-12-09.csv | built by scripts/build_county_base.py | 2026-12-09 | 1,366 | One row per Zillow county. Derived, not raw. |
 | data_processed/county_rent_monthly_long_2026-12-09.csv | built by scripts/build_rent_long.py | 2026-12-09 | 95,471 | One row per county per month. Missing months are left out. |
-| data_processed/county_scoring_inputs_2026-12-09.csv | built by scripts/build_scoring_inputs.py | 2026-12-09 | 1,366 | The seven scoring factors. Adds domestic net migration (Census RDOMESTICMIG2024) and natural disasters without COVID-19. |
+| data_processed/county_scoring_inputs_2026-12-09.csv | built by scripts/build_scoring_inputs.py | 2026-12-09 | 1,366 | The original scoring inputs, with rent share as a factor (since 2026-12-11 the site scores monthly rent and shows rent share only for context). Adds domestic net migration (Census RDOMESTICMIG2024) and natural disasters without COVID-19. |
 
 Why 2025: the 2026 annual file returns "not found" (HTTP 404). 2025 is the latest
 complete annual year BLS has published. All rows are year 2025, quarter "A" (annual).
@@ -66,13 +66,16 @@ only way to double count. The prepared table uses private ownership (5) only:
   the joined table.
 
 ## Ranking eligibility and Washington, DC
-- A county needs finance data to be ranked, so at most 1,320 of 1,366 are eligible.
-  The 38 suppressed counties and Connecticut's 8 are "not ranked": they can be shown
-  with the data they do have, but get no overall score.
+- A county needs data for every factor weighted above zero. With any finance factor
+  weighted, at most 1,320 of 1,366 can be scored. The 38 suppressed counties and
+  Connecticut's 8 are shown with the data they do have, and get an overall score only
+  when the factors they lack are weighted zero. Nothing is estimated. (Before the
+  2026-12-11 revision, all seven factors were required even at weight zero.)
 - Washington, DC (11001; 702,250 people) is one of the 38. BLS reports 1,889 private
   finance establishments there but withholds jobs and pay, at both the county and the
-  state level. DC is therefore NOT eligible for ranking. The site must say BLS withheld
-  the data, not that DC scored badly.
+  state level. DC therefore has no score while any finance factor is weighted, and is
+  hidden whenever the finance-jobs minimum is above 0, because its job count can't be
+  checked. The site must say BLS withheld the data, not that DC scored badly.
 - DC's federal finance row (2,560 jobs) is published, but it is a different ownership
   category and must not stand in for private pay. No withheld value is estimated.
 
